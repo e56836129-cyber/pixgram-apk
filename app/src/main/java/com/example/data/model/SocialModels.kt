@@ -230,7 +230,8 @@ data class BookmarkItem(
     val caption: String = "",
     val imageKey: String = "",
     val mediaType: String = PostItem.MEDIA_PHOTO,
-    @ServerTimestamp val createdAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @get:Exclude val videoUrl: String = ""
 )
 
 @IgnoreExtraProperties

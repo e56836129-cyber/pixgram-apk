@@ -32,7 +32,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PhoneIphone
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.AccountPreferencesStore
 import com.example.data.local.LoginDeviceSession
+import com.example.data.local.PixgramPlatformKind
 import com.example.ui.theme.PixgramTheme
 
 @Composable
@@ -70,6 +74,9 @@ fun LoginDevicesScreen(
     currentUserLabel: String,
     onLogOutSelectedDevices: (Set<String>) -> Unit,
     onLogOutCurrentDevice: () -> Unit,
+    onOpenWebPlatform: (() -> Unit)? = null,
+    onOpenIosPlatform: (() -> Unit)? = null,
+    onOpenSmartTvPlatform: (() -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -305,6 +312,95 @@ fun LoginDevicesScreen(
                         }
                     }
 
+                    if (onOpenWebPlatform != null || onOpenIosPlatform != null || onOpenSmartTvPlatform != null) {
+                        item(key = "connect_platforms_card") {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = palette.surfaceElevated,
+                                border = BorderStroke(0.75.dp, palette.hairline),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.platforms_section_title),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.ink
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (onOpenWebPlatform != null) {
+                                            OutlinedButton(
+                                                onClick = onOpenWebPlatform,
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("login_devices_open_web_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Language,
+                                                    contentDescription = null,
+                                                    tint = palette.actionBlue,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Web", color = palette.ink, maxLines = 1)
+                                            }
+                                        }
+                                        if (onOpenIosPlatform != null) {
+                                            OutlinedButton(
+                                                onClick = onOpenIosPlatform,
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("login_devices_open_ios_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.PhoneIphone,
+                                                    contentDescription = null,
+                                                    tint = palette.ink,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("iOS App", color = palette.ink, maxLines = 1)
+                                            }
+                                        }
+                                        if (onOpenSmartTvPlatform != null) {
+                                            OutlinedButton(
+                                                onClick = onOpenSmartTvPlatform,
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("login_devices_open_tv_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Tv,
+                                                    contentDescription = null,
+                                                    tint = palette.actionBlue,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Smart TV", color = palette.ink, maxLines = 1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item(key = "other_devices_header") {
                         Spacer(modifier = Modifier.height(4.dp))
                         Row(
@@ -430,7 +526,21 @@ fun LoginDevicesScreen(
                                             .minimumInteractiveComponentSize()
                                             .testTag("login_device_checkbox_${session.sessionId}")
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    val platformKind = AccountPreferencesStore.detectDevicePlatformKind(session.platformLabel)
+                                    val deviceIcon = when (platformKind) {
+                                        PixgramPlatformKind.WEB -> Icons.Outlined.Language
+                                        PixgramPlatformKind.IOS -> Icons.Outlined.PhoneIphone
+                                        PixgramPlatformKind.SMART_TV -> Icons.Outlined.Tv
+                                        null -> Icons.Outlined.PhoneAndroid
+                                    }
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = deviceIcon,
+                                        contentDescription = null,
+                                        tint = palette.actionBlue,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = session.deviceName,

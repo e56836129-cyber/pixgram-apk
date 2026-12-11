@@ -91,6 +91,30 @@ class AccountPreferencesStore(context: Context) {
     private val _mar10CoinCount = MutableStateFlow(prefs.getInt(KEY_MAR10_COINS, 0).coerceAtLeast(0))
     val mar10CoinCount: StateFlow<Int> = _mar10CoinCount.asStateFlow()
 
+    private val _webDesktopLayoutEnabled = MutableStateFlow(prefs.getBoolean(KEY_WEB_DESKTOP_LAYOUT, true))
+    val webDesktopLayoutEnabled: StateFlow<Boolean> = _webDesktopLayoutEnabled.asStateFlow()
+
+    private val _iosHandoffSyncEnabled = MutableStateFlow(prefs.getBoolean(KEY_IOS_HANDOFF_SYNC, true))
+    val iosHandoffSyncEnabled: StateFlow<Boolean> = _iosHandoffSyncEnabled.asStateFlow()
+
+    private val _tvAutoplayEnabled = MutableStateFlow(prefs.getBoolean(KEY_TV_AUTOPLAY_ENABLED, true))
+    val tvAutoplayEnabled: StateFlow<Boolean> = _tvAutoplayEnabled.asStateFlow()
+
+    fun setWebDesktopLayoutEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WEB_DESKTOP_LAYOUT, enabled).apply()
+        _webDesktopLayoutEnabled.value = enabled
+    }
+
+    fun setIosHandoffSyncEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_IOS_HANDOFF_SYNC, enabled).apply()
+        _iosHandoffSyncEnabled.value = enabled
+    }
+
+    fun setTvAutoplayEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_TV_AUTOPLAY_ENABLED, enabled).apply()
+        _tvAutoplayEnabled.value = enabled
+    }
+
     fun getMessagesBackground(ownerId: String): String {
         val key = normalizeBackgroundOwnerKey(ownerId)
         return _messagesBackgroundMap.value[key].orEmpty()
@@ -384,6 +408,7 @@ class AccountPreferencesStore(context: Context) {
                 put("authorName", item.authorName)
                 put("caption", item.caption)
                 put("imageKey", item.imageKey)
+                put("videoUrl", item.videoUrl)
                 put("mediaType", item.mediaType)
                 put("savedAtMs", System.currentTimeMillis())
             }
@@ -415,6 +440,7 @@ class AccountPreferencesStore(context: Context) {
                         authorName = obj.optString("authorName"),
                         caption = obj.optString("caption"),
                         imageKey = obj.optString("imageKey"),
+                        videoUrl = obj.optString("videoUrl"),
                         mediaType = obj.optString("mediaType", "photo"),
                         createdAt = Timestamp(Date(obj.optLong("savedAtMs", System.currentTimeMillis())))
                     )
@@ -907,6 +933,53 @@ class AccountPreferencesStore(context: Context) {
         )
     }
 
+    fun linkCompanionDevice(
+        platform: PixgramPlatformKind,
+        deviceName: String,
+        pairingCode: String,
+        accountUid: String,
+        accountLabel: String
+    ): LoginDeviceSession {
+        val cleanName = deviceName.trim().ifEmpty {
+            when (platform) {
+                PixgramPlatformKind.WEB -> "Pixgram Web Browser"
+                PixgramPlatformKind.IOS -> "iPhone • Pixgram iOS"
+                PixgramPlatformKind.SMART_TV -> "Living Room Smart TV"
+            }
+        }.take(60)
+        val normalizedCode = normalizePairingCode(pairingCode).ifEmpty {
+            generatePlatformPairingCode(platform)
+        }
+        val cleanUid = accountUid.trim().ifEmpty { "guest" }
+        val cleanLabel = accountLabel.trim().ifEmpty {
+            if (cleanUid == "guest") "Guest session" else "Pixgram Account"
+        }
+        val platformLabel = when (platform) {
+            PixgramPlatformKind.WEB -> "Pixgram Web • Code $normalizedCode"
+            PixgramPlatformKind.IOS -> "iOS App • Handoff $normalizedCode"
+            PixgramPlatformKind.SMART_TV -> "Smart TV • Leanback $normalizedCode"
+        }
+        val sessionId = "${platform.name.lowercase()}_${normalizedCode.lowercase()}_${UUID.randomUUID().toString().take(6)}"
+        val entry = LoginDeviceSession(
+            sessionId = sessionId,
+            deviceId = "${platform.name.lowercase()}_$normalizedCode",
+            deviceName = cleanName,
+            platformLabel = platformLabel,
+            accountUid = cleanUid,
+            accountLabel = cleanLabel,
+            lastActiveAtMillis = System.currentTimeMillis(),
+            isCurrentDevice = false
+        )
+        val existing = _loginDeviceSessions.value.filterNot {
+            it.deviceName.equals(cleanName, ignoreCase = true) &&
+                detectDevicePlatformKind(it.platformLabel) == platform
+        }
+        val updated = (listOf(entry) + existing).take(12)
+        saveLoginDeviceSessions(updated)
+        _loginDeviceSessions.value = updated
+        return entry
+    }
+
     private fun loadLoginDeviceSessions(): List<LoginDeviceSession> {
         val raw = prefs.getString(KEY_LOGIN_DEVICE_SESSIONS, null) ?: return emptyList()
         return runCatching {
@@ -1020,6 +1093,9 @@ class AccountPreferencesStore(context: Context) {
         private const val KEY_MESSAGES_BG_MAP = "messages_bg_map"
         private const val KEY_MESSAGES_BG_DIM_MAP = "messages_bg_dim_map"
         private const val KEY_MAR10_COINS = "mar10_coin_count"
+        private const val KEY_WEB_DESKTOP_LAYOUT = "web_desktop_layout_enabled"
+        private const val KEY_IOS_HANDOFF_SYNC = "ios_handoff_sync_enabled"
+        private const val KEY_TV_AUTOPLAY_ENABLED = "tv_autoplay_enabled"
         private const val OFFLINE_DIR = "offline_downloads"
         const val DEFAULT_MESSAGES_BG_DIM = 0.42f
         const val CURRENT_APP_UPDATE_VERSION = "2.5.0"
@@ -1124,7 +1200,55 @@ class AccountPreferencesStore(context: Context) {
                 else -> null
             }
         }
+
+        fun normalizePairingCode(raw: String): String =
+            raw.uppercase().filter { it.isLetterOrDigit() }.take(10)
+
+        fun isValidPairingCode(raw: String): Boolean =
+            normalizePairingCode(raw).length >= 6
+
+        fun generatePlatformPairingCode(platform: PixgramPlatformKind): String {
+            val prefix = when (platform) {
+                PixgramPlatformKind.WEB -> "WEB"
+                PixgramPlatformKind.IOS -> "IOS"
+                PixgramPlatformKind.SMART_TV -> "TV"
+            }
+            val digits = (100_000 + java.security.SecureRandom().nextInt(900_000)).toString()
+            return "$prefix-$digits"
+        }
+
+        fun buildPixgramWebProfileUrl(handle: String): String {
+            val clean = handle.trim().removePrefix("@")
+                .lowercase()
+                .filter { it.isLetterOrDigit() || it == '_' || it == '.' }
+                .ifEmpty { "pixgram" }
+            return "https://pixgram.app/u/$clean"
+        }
+
+        fun buildPixgramIosHandoffUrl(handle: String): String {
+            val clean = handle.trim().removePrefix("@")
+                .lowercase()
+                .filter { it.isLetterOrDigit() || it == '_' || it == '.' }
+                .ifEmpty { "pixgram" }
+            return "https://pixgram.app/ios/handoff?user=$clean"
+        }
+
+        fun detectDevicePlatformKind(platformLabel: String): PixgramPlatformKind? {
+            val lower = platformLabel.lowercase()
+            return when {
+                lower.contains("pixgram web") || lower.contains("browser") -> PixgramPlatformKind.WEB
+                lower.contains("ios") || lower.contains("iphone") || lower.contains("ipad") -> PixgramPlatformKind.IOS
+                lower.contains("smart tv") || lower.contains("leanback") || lower.contains("tv") -> PixgramPlatformKind.SMART_TV
+                else -> null
+            }
+        }
     }
+}
+
+enum class PixgramPlatformKind {
+    WEB,
+    IOS,
+    SMART_TV
 }
 
 data class PendingSignUpProfile(

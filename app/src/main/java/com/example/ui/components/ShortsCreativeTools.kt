@@ -157,7 +157,7 @@ fun resolveFilterColorFilter(filterId: String): ColorFilter? {
 }
 
 fun createShortRecordingUri(context: Context): Uri? = runCatching {
-    val dir = File(context.cacheDir, "recorded_shorts").apply { mkdirs() }
+    val dir = File(context.filesDir, "pixgram_videos").apply { mkdirs() }
     val outFile = File(dir, "short_${UUID.randomUUID()}.mp4")
     FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
 }.getOrNull()

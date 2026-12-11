@@ -959,4 +959,99 @@ class CrashResilienceUnitTest {
             )
         )
     }
+
+    @Test
+    fun pixgramPlatforms_pairingUrlsAndSafeHtmlWorkAccurately() {
+        assertEquals("WEB482913", AccountPreferencesStore.normalizePairingCode(" web-482 913 "))
+        assertTrue(AccountPreferencesStore.isValidPairingCode("TV-619428"))
+        assertFalse(AccountPreferencesStore.isValidPairingCode("123"))
+
+        val webCode = AccountPreferencesStore.generatePlatformPairingCode(com.example.data.local.PixgramPlatformKind.WEB)
+        val iosCode = AccountPreferencesStore.generatePlatformPairingCode(com.example.data.local.PixgramPlatformKind.IOS)
+        val tvCode = AccountPreferencesStore.generatePlatformPairingCode(com.example.data.local.PixgramPlatformKind.SMART_TV)
+        assertTrue(webCode.startsWith("WEB-"))
+        assertTrue(iosCode.startsWith("IOS-"))
+        assertTrue(tvCode.startsWith("TV-"))
+        assertTrue(AccountPreferencesStore.isValidPairingCode(webCode))
+        assertTrue(AccountPreferencesStore.isValidPairingCode(iosCode))
+        assertTrue(AccountPreferencesStore.isValidPairingCode(tvCode))
+
+        assertEquals(
+            "https://pixgram.app/u/maya_lens",
+            AccountPreferencesStore.buildPixgramWebProfileUrl(" @Maya_Lens!! ")
+        )
+        assertEquals(
+            "https://pixgram.app/ios/handoff?user=maya_lens",
+            AccountPreferencesStore.buildPixgramIosHandoffUrl("@maya_lens")
+        )
+
+        assertEquals(
+            com.example.data.local.PixgramPlatformKind.WEB,
+            AccountPreferencesStore.detectDevicePlatformKind("Pixgram Web • Code WEB482913")
+        )
+        assertEquals(
+            com.example.data.local.PixgramPlatformKind.IOS,
+            AccountPreferencesStore.detectDevicePlatformKind("iOS App • Handoff IOS739104")
+        )
+        assertEquals(
+            com.example.data.local.PixgramPlatformKind.SMART_TV,
+            AccountPreferencesStore.detectDevicePlatformKind("Smart TV • Leanback TV619428")
+        )
+        assertNull(AccountPreferencesStore.detectDevicePlatformKind("Android 15 • Pixgram"))
+
+        val escaped = com.example.ui.screens.escapeHtmlForPixgramWeb("<script>alert('xss')</script>")
+        assertFalse(escaped.contains("<script>"))
+        assertTrue(escaped.contains("&lt;script&gt;"))
+
+        val unsafePost = StarterShowcase.starterPosts.first().copy(
+            caption = "Hello <img src=x onerror=alert(1)> & welcome"
+        )
+        val html = com.example.ui.screens.buildPixgramWebPortalHtml(
+            profile = UserProfile(username = "mario", displayName = "Mario <Hero>"),
+            feedPosts = listOf(unsafePost),
+            shortsPosts = emptyList(),
+            desktopLayout = true
+        )
+        assertTrue(html.contains("Desktop Grid"))
+        assertTrue(html.contains("Mario &lt;Hero&gt;"))
+        assertFalse(html.contains("<img src=x"))
+    }
+
+    @Test
+    fun localVideoRecovery_handlesFileProviderRecordedShortsAndRelocationKeys() {
+        val fpRecorded = "content://com.aistudio.pixgram.fileprovider/recorded_shorts_cache/short_abc123.mp4"
+        val candidates = buildCandidateLocalVideoPaths(
+            rawUriOrPath = fpRecorded,
+            filesDirPath = "/data/user/0/com.aistudio.pixgram/files",
+            cacheDirPath = "/data/user/0/com.aistudio.pixgram/cache",
+            extraDirs = listOf("/storage/emulated/0/Android/data/com.aistudio.pixgram/files")
+        )
+        assertTrue(candidates.contains("/data/user/0/com.aistudio.pixgram/files/pixgram_videos/short_abc123.mp4"))
+        assertTrue(candidates.contains("/data/user/0/com.aistudio.pixgram/cache/recorded_shorts/short_abc123.mp4"))
+        assertTrue(candidates.contains("/data/user/0/com.aistudio.pixgram/files/offline_media/short_abc123.mp4"))
+        assertTrue(
+            candidates.contains(
+                "/storage/emulated/0/Android/data/com.aistudio.pixgram/files/pixgram_videos/short_abc123.mp4"
+            )
+        )
+        assertFalse(candidates.any { it.startsWith("content://") })
+        assertTrue(buildCandidateLocalVideoPaths("https://cdn.example.com/v.mp4", "/f", "/c").isEmpty())
+
+        assertEquals(
+            "name:vid_7788.mp4",
+            com.example.ui.components.extractRelocationFilenameKey("file:///data/user/0/pkg/files/pixgram_videos/VID_7788.mp4?token=1")
+        )
+        assertEquals(
+            "name:holiday clip.mov",
+            com.example.ui.components.extractRelocationFilenameKey("content://media/picker/0/holiday%20clip.mov#frag")
+        )
+        assertNull(com.example.ui.components.extractRelocationFilenameKey("https://example.com/watch"))
+
+        assertTrue(com.example.ui.components.isDeviceLocalVideoReference("file:///data/user/0/a.mp4"))
+        assertTrue(com.example.ui.components.isDeviceLocalVideoReference("content://media/external/video/media/12"))
+        assertTrue(com.example.ui.components.isDeviceLocalVideoReference("/sdcard/Movies/clip.mp4"))
+        assertFalse(com.example.ui.components.isDeviceLocalVideoReference("https://cdn.example.com/v.mp4"))
+        assertFalse(com.example.ui.components.isDeviceLocalVideoReference("   "))
+    }
 }
+

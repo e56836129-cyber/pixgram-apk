@@ -1098,7 +1098,7 @@ class PixgramRepository(
                 put("location", location.trim().take(80))
                 put("mediaType", resolvedMediaType)
                 put("imageKey", coverImageKey.take(500000))
-                if (coverVideoUrl.isNotBlank()) put("videoUrl", coverVideoUrl.trim().take(400))
+                if (coverVideoUrl.isNotBlank()) put("videoUrl", coverVideoUrl.trim().take(1500))
                 if (resolvedExtSource.isNotEmpty()) put("externalSource", resolvedExtSource)
                 if (externalUrl.isNotBlank()) put("externalUrl", externalUrl.trim().take(400))
                 if (externalVideoId.isNotBlank()) put("externalVideoId", externalVideoId.trim().take(64))
@@ -1149,7 +1149,7 @@ class PixgramRepository(
                                 if (slide.mediaKind == PostItem.MEDIA_VIDEO) PostItem.MEDIA_VIDEO else PostItem.MEDIA_PHOTO
                             )
                             put("mediaKey", slide.mediaKey.ifBlank { StarterShowcase.ASSET_COFFEE }.take(500000))
-                            if (slide.videoUrl.isNotBlank()) put("videoUrl", slide.videoUrl.trim().take(400))
+                            if (slide.videoUrl.isNotBlank()) put("videoUrl", slide.videoUrl.trim().take(1500))
                             if (slide.durationLabel.isNotBlank()) put("durationLabel", slide.durationLabel.trim().take(24))
                             put("createdAt", FieldValue.serverTimestamp())
                         }
@@ -1613,6 +1613,7 @@ class PixgramRepository(
                             authorName = post.authorName.take(60),
                             caption = post.caption.take(500),
                             imageKey = post.imageKey.take(500000),
+                            videoUrl = post.videoUrl.take(1500),
                             mediaType = post.mediaType
                         )
                     )
@@ -1921,7 +1922,7 @@ class PixgramRepository(
                 } else {
                     PostItem.VISIBILITY_PUBLIC
                 }
-                val cleanVideoUrl = videoUrl.trim().take(400)
+                val cleanVideoUrl = videoUrl.trim().take(1500)
                 val cleanExternalUrl = externalUrl.trim().take(400)
                 val resolvedMediaKind = if (mediaKind == PostItem.MEDIA_VIDEO || cleanVideoUrl.isNotBlank()) {
                     PostItem.MEDIA_VIDEO

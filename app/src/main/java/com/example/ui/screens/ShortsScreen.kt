@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -133,6 +134,7 @@ fun ShortsScreen(
     onOpenAudioLibrary: () -> Unit = {},
     onOpenYouTubeImport: () -> Unit = {},
     onOpenSocialImport: () -> Unit = {},
+    onOpenSmartTv: (() -> Unit)? = null,
     onCreateShort: () -> Unit,
     feedErrorMessage: String? = null,
     shortsErrorReason: ShortsErrorReason? = null,
@@ -832,6 +834,34 @@ fun ShortsScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onOpenSmartTv != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.Black.copy(alpha = 0.54f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onOpenSmartTv)
+                            .testTag("shorts_smart_tv_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tv,
+                                contentDescription = stringResource(R.string.pixgram_smart_tv_title),
+                                tint = Color(0xFF90CAF9),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "TV",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.overlayText
+                            )
+                        }
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = Color.Black.copy(alpha = 0.54f),

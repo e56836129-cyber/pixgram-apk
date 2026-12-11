@@ -49,6 +49,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.AuthManager
 import com.example.data.StarterShowcase
 import com.example.data.local.AccountPreferencesStore
+import com.example.data.local.PixgramPlatformKind
 import com.example.data.model.FeedPost
 import com.example.data.model.NoteBubble
 import com.example.data.model.NoteDraft
@@ -101,6 +102,9 @@ import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.LibrarySection
 import com.example.ui.screens.LoginDevicesScreen
 import com.example.ui.screens.MessagesScreen
+import com.example.ui.screens.PixgramIosScreen
+import com.example.ui.screens.PixgramSmartTvScreen
+import com.example.ui.screens.PixgramWebScreen
 import com.example.ui.screens.ProfileRouteTarget
 import com.example.ui.screens.SearchProfileItem
 import com.example.ui.screens.SearchScreen
@@ -432,6 +436,18 @@ private fun GuestMainShell(
     val notificationPromptDismissed by prefsStore.notificationPromptDismissed.collectAsStateWithLifecycle()
     val liquidGlassNavEnabled by prefsStore.liquidGlassNavEnabled.collectAsStateWithLifecycle()
     val loginDeviceSessions by prefsStore.loginDeviceSessions.collectAsStateWithLifecycle()
+    val webDesktopLayoutEnabled by prefsStore.webDesktopLayoutEnabled.collectAsStateWithLifecycle()
+    val iosHandoffSyncEnabled by prefsStore.iosHandoffSyncEnabled.collectAsStateWithLifecycle()
+    val tvAutoplayEnabled by prefsStore.tvAutoplayEnabled.collectAsStateWithLifecycle()
+    val linkedWebSessions = remember(loginDeviceSessions) {
+        loginDeviceSessions.filter { AccountPreferencesStore.detectDevicePlatformKind(it.platformLabel) == PixgramPlatformKind.WEB }
+    }
+    val linkedIosSessions = remember(loginDeviceSessions) {
+        loginDeviceSessions.filter { AccountPreferencesStore.detectDevicePlatformKind(it.platformLabel) == PixgramPlatformKind.IOS }
+    }
+    val linkedTvSessions = remember(loginDeviceSessions) {
+        loginDeviceSessions.filter { AccountPreferencesStore.detectDevicePlatformKind(it.platformLabel) == PixgramPlatformKind.SMART_TV }
+    }
     val shortViewCounts by prefsStore.shortViewCounts.collectAsStateWithLifecycle()
     val signInDraft by prefsStore.signInDraft.collectAsStateWithLifecycle()
     val mar10CoinCount by prefsStore.mar10CoinCount.collectAsStateWithLifecycle()
@@ -448,6 +464,9 @@ private fun GuestMainShell(
     var showVoiceSearch by remember { mutableStateOf(false) }
     var showSettingsPage by remember { mutableStateOf(false) }
     var showLoginDevicesPage by remember { mutableStateOf(false) }
+    var showPixgramWebPage by remember { mutableStateOf(false) }
+    var showPixgramIosPage by remember { mutableStateOf(false) }
+    var showPixgramSmartTvPage by remember { mutableStateOf(false) }
     var showMessagesPage by remember { mutableStateOf(false) }
     var showSupportWebPage by remember { mutableStateOf(false) }
     var supportWebUrl by remember { mutableStateOf(GOOGLE_ACCOUNT_YOUTUBE_HELP_URL) }
@@ -589,6 +608,9 @@ private fun GuestMainShell(
         showVoiceSearch ||
         showSettingsPage ||
         showLoginDevicesPage ||
+        showPixgramWebPage ||
+        showPixgramIosPage ||
+        showPixgramSmartTvPage ||
         showMessagesPage ||
         showSupportWebPage ||
         showAccountRecoveryPage ||
@@ -663,7 +685,8 @@ private fun GuestMainShell(
                     onNoteClick = { note -> selectedGuestNote = note },
                     mar10Coins = mar10CoinCount,
                     onTapMar10Coin = { prefsStore.incrementMar10Coins() },
-                    onOpenMar10Hub = { showMar10Hub = true }
+                    onOpenMar10Hub = { showMar10Hub = true },
+                    onOpenSmartTv = { showPixgramSmartTvPage = true }
                 )
 
                 PixgramTab.SHORTS -> ShortsScreen(
@@ -707,6 +730,7 @@ private fun GuestMainShell(
                         socialImportInitialPlatform = SocialImportPlatform.INSTAGRAM
                         showSocialImportPage = true
                     },
+                    onOpenSmartTv = { showPixgramSmartTvPage = true },
                     onCreateShort = { showSignInDialog = true },
                     feedErrorMessage = guestFeedErrorMessage,
                     shortsErrorReason = guestShortsErrorReason ?: resolveShortsErrorReason(
@@ -1037,6 +1061,21 @@ private fun GuestMainShell(
                         showLoginDevicesPage = true
                     },
                     loginDevicesCount = loginDeviceSessions.size.coerceAtLeast(1),
+                    onOpenPixgramWeb = {
+                        showSettingsPage = false
+                        showPixgramWebPage = true
+                    },
+                    onOpenPixgramIos = {
+                        showSettingsPage = false
+                        showPixgramIosPage = true
+                    },
+                    onOpenPixgramSmartTv = {
+                        showSettingsPage = false
+                        showPixgramSmartTvPage = true
+                    },
+                    linkedWebCount = linkedWebSessions.size,
+                    linkedIosCount = linkedIosSessions.size,
+                    linkedTvCount = linkedTvSessions.size,
                     onCheckAppUpdates = {
                         showSettingsPage = false
                         showAppUpdateDialog = true
@@ -1066,6 +1105,18 @@ private fun GuestMainShell(
                         }
                     },
                     onLogOutCurrentDevice = {},
+                    onOpenWebPlatform = {
+                        showLoginDevicesPage = false
+                        showPixgramWebPage = true
+                    },
+                    onOpenIosPlatform = {
+                        showLoginDevicesPage = false
+                        showPixgramIosPage = true
+                    },
+                    onOpenSmartTvPlatform = {
+                        showLoginDevicesPage = false
+                        showPixgramSmartTvPage = true
+                    },
                     onBack = {
                         showLoginDevicesPage = false
                         showSettingsPage = true
@@ -1415,6 +1466,80 @@ private fun GuestMainShell(
                 )
             }
 
+            if (showPixgramWebPage) {
+                PixgramWebScreen(
+                    profile = null,
+                    feedPosts = StarterShowcase.starterPosts,
+                    shortsPosts = guestShorts,
+                    isDesktopLayout = webDesktopLayoutEnabled,
+                    onSetDesktopLayout = prefsStore::setWebDesktopLayoutEnabled,
+                    linkedWebSessions = linkedWebSessions,
+                    onLinkWebBrowser = { name, code ->
+                        prefsStore.linkCompanionDevice(
+                            platform = PixgramPlatformKind.WEB,
+                            deviceName = name,
+                            pairingCode = code,
+                            accountUid = "guest",
+                            accountLabel = "Guest Web Session"
+                        )
+                    },
+                    onDisconnectWebSession = { sessionId ->
+                        prefsStore.logOutDeviceSessions(setOf(sessionId), "")
+                    },
+                    onBack = { showPixgramWebPage = false }
+                )
+            }
+
+            if (showPixgramIosPage) {
+                PixgramIosScreen(
+                    profile = null,
+                    feedCount = StarterShowcase.starterPosts.size,
+                    shortsCount = guestShorts.size,
+                    iosHandoffSyncEnabled = iosHandoffSyncEnabled,
+                    onSetIosHandoffSyncEnabled = prefsStore::setIosHandoffSyncEnabled,
+                    linkedIosSessions = linkedIosSessions,
+                    onLinkIosDevice = { name, code ->
+                        prefsStore.linkCompanionDevice(
+                            platform = PixgramPlatformKind.IOS,
+                            deviceName = name,
+                            pairingCode = code,
+                            accountUid = "guest",
+                            accountLabel = "Guest iOS Companion"
+                        )
+                    },
+                    onDisconnectIosSession = { sessionId ->
+                        prefsStore.logOutDeviceSessions(setOf(sessionId), "")
+                    },
+                    onBack = { showPixgramIosPage = false }
+                )
+            }
+
+            if (showPixgramSmartTvPage) {
+                PixgramSmartTvScreen(
+                    feedPosts = StarterShowcase.starterPosts,
+                    shortsPosts = guestShorts,
+                    tvAutoplayEnabled = tvAutoplayEnabled,
+                    onSetTvAutoplayEnabled = prefsStore::setTvAutoplayEnabled,
+                    linkedTvSessions = linkedTvSessions,
+                    onPairSmartTv = { name, code ->
+                        prefsStore.linkCompanionDevice(
+                            platform = PixgramPlatformKind.SMART_TV,
+                            deviceName = name,
+                            pairingCode = code,
+                            accountUid = "guest",
+                            accountLabel = "Guest Smart TV"
+                        )
+                    },
+                    onDisconnectTvSession = { sessionId ->
+                        prefsStore.logOutDeviceSessions(setOf(sessionId), "")
+                    },
+                    onToggleLike = { showSignInDialog = true },
+                    onToggleBookmark = { showSignInDialog = true },
+                    onToggleWatchLater = { showSignInDialog = true },
+                    onBack = { showPixgramSmartTvPage = false }
+                )
+            }
+
             val guestNoteTarget = selectedGuestNote
             if (guestNoteTarget != null) {
                 NoteDetailSheet(
@@ -1644,6 +1769,18 @@ private fun PixgramMainShell(
     val notificationPromptDismissed by prefsStore.notificationPromptDismissed.collectAsStateWithLifecycle()
     val liquidGlassNavEnabled by prefsStore.liquidGlassNavEnabled.collectAsStateWithLifecycle()
     val loginDeviceSessions by prefsStore.loginDeviceSessions.collectAsStateWithLifecycle()
+    val webDesktopLayoutEnabled by prefsStore.webDesktopLayoutEnabled.collectAsStateWithLifecycle()
+    val iosHandoffSyncEnabled by prefsStore.iosHandoffSyncEnabled.collectAsStateWithLifecycle()
+    val tvAutoplayEnabled by prefsStore.tvAutoplayEnabled.collectAsStateWithLifecycle()
+    val linkedWebSessions = remember(loginDeviceSessions) {
+        loginDeviceSessions.filter { AccountPreferencesStore.detectDevicePlatformKind(it.platformLabel) == PixgramPlatformKind.WEB }
+    }
+    val linkedIosSessions = remember(loginDeviceSessions) {
+        loginDeviceSessions.filter { AccountPreferencesStore.detectDevicePlatformKind(it.platformLabel) == PixgramPlatformKind.IOS }
+    }
+    val linkedTvSessions = remember(loginDeviceSessions) {
+        loginDeviceSessions.filter { AccountPreferencesStore.detectDevicePlatformKind(it.platformLabel) == PixgramPlatformKind.SMART_TV }
+    }
     val shortViewCounts by prefsStore.shortViewCounts.collectAsStateWithLifecycle()
     val signInDraft by prefsStore.signInDraft.collectAsStateWithLifecycle()
     val vmSessionExpiredMessage by viewModel.sessionExpiredMessage.collectAsStateWithLifecycle()
@@ -1675,6 +1812,9 @@ private fun PixgramMainShell(
     var showVoiceSearch by remember { mutableStateOf(false) }
     var showSettingsPage by remember { mutableStateOf(false) }
     var showLoginDevicesPage by remember { mutableStateOf(false) }
+    var showPixgramWebPage by remember { mutableStateOf(false) }
+    var showPixgramIosPage by remember { mutableStateOf(false) }
+    var showPixgramSmartTvPage by remember { mutableStateOf(false) }
     var showMessagesPage by remember { mutableStateOf(false) }
     var showSupportWebPage by remember { mutableStateOf(false) }
     var supportWebUrl by remember { mutableStateOf(GOOGLE_ACCOUNT_YOUTUBE_HELP_URL) }
@@ -1833,6 +1973,9 @@ private fun PixgramMainShell(
         showVoiceSearch ||
         showSettingsPage ||
         showLoginDevicesPage ||
+        showPixgramWebPage ||
+        showPixgramIosPage ||
+        showPixgramSmartTvPage ||
         showMessagesPage ||
         showSupportWebPage ||
         showAccountRecoveryPage ||
@@ -2096,7 +2239,8 @@ private fun PixgramMainShell(
                             onNoteClick = { note -> selectedNoteDetail = note },
                             mar10Coins = mar10CoinCount,
                             onTapMar10Coin = { prefsStore.incrementMar10Coins() },
-                            onOpenMar10Hub = { showMar10Hub = true }
+                            onOpenMar10Hub = { showMar10Hub = true },
+                            onOpenSmartTv = { showPixgramSmartTvPage = true }
                         )
 
                         PixgramTab.SHORTS -> ShortsScreen(
@@ -2166,6 +2310,7 @@ private fun PixgramMainShell(
                                 socialImportInitialPlatform = SocialImportPlatform.INSTAGRAM
                                 showSocialImportPage = true
                             },
+                            onOpenSmartTv = { showPixgramSmartTvPage = true },
                             onCreateShort = {
                                 resetComposerSeed()
                                 composerMode = ComposerMode.SHORT_REEL
@@ -2500,6 +2645,21 @@ private fun PixgramMainShell(
                                 showLoginDevicesPage = true
                             },
                             loginDevicesCount = loginDeviceSessions.size.coerceAtLeast(1),
+                            onOpenPixgramWeb = {
+                                showSettingsPage = false
+                                showPixgramWebPage = true
+                            },
+                            onOpenPixgramIos = {
+                                showSettingsPage = false
+                                showPixgramIosPage = true
+                            },
+                            onOpenPixgramSmartTv = {
+                                showSettingsPage = false
+                                showPixgramSmartTvPage = true
+                            },
+                            linkedWebCount = linkedWebSessions.size,
+                            linkedIosCount = linkedIosSessions.size,
+                            linkedTvCount = linkedTvSessions.size,
                             onCheckAppUpdates = {
                                 showSettingsPage = false
                                 showAppUpdateDialog = true
@@ -2542,6 +2702,18 @@ private fun PixgramMainShell(
                                 prefsStore.clearActiveSignedInSession(manualSignOut = true)
                                 showLoginDevicesPage = false
                                 AuthManager.signOut(credentialManager, coroutineScope)
+                            },
+                            onOpenWebPlatform = {
+                                showLoginDevicesPage = false
+                                showPixgramWebPage = true
+                            },
+                            onOpenIosPlatform = {
+                                showLoginDevicesPage = false
+                                showPixgramIosPage = true
+                            },
+                            onOpenSmartTvPlatform = {
+                                showLoginDevicesPage = false
+                                showPixgramSmartTvPage = true
                             },
                             onBack = {
                                 showLoginDevicesPage = false
@@ -2969,6 +3141,89 @@ private fun PixgramMainShell(
                                 onSelectTab(PixgramTab.SHORTS)
                             },
                             onBack = { showShortsAnalyticsPage = false }
+                        )
+                    }
+
+                    if (showPixgramWebPage) {
+                        val activeAccountLabel = email?.takeIf { it.isNotBlank() }
+                            ?: state.profile?.username?.let { "@$it" }
+                            ?: "Pixgram Creator"
+                        PixgramWebScreen(
+                            profile = state.profile,
+                            feedPosts = state.feedPosts,
+                            shortsPosts = state.shortsPosts,
+                            isDesktopLayout = webDesktopLayoutEnabled,
+                            onSetDesktopLayout = prefsStore::setWebDesktopLayoutEnabled,
+                            linkedWebSessions = linkedWebSessions,
+                            onLinkWebBrowser = { name, code ->
+                                prefsStore.linkCompanionDevice(
+                                    platform = PixgramPlatformKind.WEB,
+                                    deviceName = name,
+                                    pairingCode = code,
+                                    accountUid = currentUserId,
+                                    accountLabel = activeAccountLabel
+                                )
+                            },
+                            onDisconnectWebSession = { sessionId ->
+                                prefsStore.logOutDeviceSessions(setOf(sessionId), currentUserId)
+                            },
+                            onBack = { showPixgramWebPage = false }
+                        )
+                    }
+
+                    if (showPixgramIosPage) {
+                        val activeAccountLabel = email?.takeIf { it.isNotBlank() }
+                            ?: state.profile?.username?.let { "@$it" }
+                            ?: "Pixgram Creator"
+                        PixgramIosScreen(
+                            profile = state.profile,
+                            feedCount = state.feedPosts.size,
+                            shortsCount = state.shortsPosts.size,
+                            iosHandoffSyncEnabled = iosHandoffSyncEnabled,
+                            onSetIosHandoffSyncEnabled = prefsStore::setIosHandoffSyncEnabled,
+                            linkedIosSessions = linkedIosSessions,
+                            onLinkIosDevice = { name, code ->
+                                prefsStore.linkCompanionDevice(
+                                    platform = PixgramPlatformKind.IOS,
+                                    deviceName = name,
+                                    pairingCode = code,
+                                    accountUid = currentUserId,
+                                    accountLabel = activeAccountLabel
+                                )
+                            },
+                            onDisconnectIosSession = { sessionId ->
+                                prefsStore.logOutDeviceSessions(setOf(sessionId), currentUserId)
+                            },
+                            onBack = { showPixgramIosPage = false }
+                        )
+                    }
+
+                    if (showPixgramSmartTvPage) {
+                        val activeAccountLabel = email?.takeIf { it.isNotBlank() }
+                            ?: state.profile?.username?.let { "@$it" }
+                            ?: "Pixgram Creator"
+                        PixgramSmartTvScreen(
+                            feedPosts = state.feedPosts,
+                            shortsPosts = state.shortsPosts,
+                            tvAutoplayEnabled = tvAutoplayEnabled,
+                            onSetTvAutoplayEnabled = prefsStore::setTvAutoplayEnabled,
+                            linkedTvSessions = linkedTvSessions,
+                            onPairSmartTv = { name, code ->
+                                prefsStore.linkCompanionDevice(
+                                    platform = PixgramPlatformKind.SMART_TV,
+                                    deviceName = name,
+                                    pairingCode = code,
+                                    accountUid = currentUserId,
+                                    accountLabel = activeAccountLabel
+                                )
+                            },
+                            onDisconnectTvSession = { sessionId ->
+                                prefsStore.logOutDeviceSessions(setOf(sessionId), currentUserId)
+                            },
+                            onToggleLike = { post -> viewModel.toggleLike(post) },
+                            onToggleBookmark = { post -> viewModel.toggleBookmark(post) },
+                            onToggleWatchLater = { post -> viewModel.toggleWatchLater(post) },
+                            onBack = { showPixgramSmartTvPage = false }
                         )
                     }
                 }

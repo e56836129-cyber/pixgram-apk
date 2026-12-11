@@ -255,6 +255,7 @@
     <string name="private_account_desc">Your posts, Shorts, and stories are visible only to your account and hidden from public feeds.</string>
     <string name="video_play_error">Couldn\'t play video</string>
     <string name="video_unavailable_device">This video file isn\'t available on this device.</string>
+    <string name="video_preview_badge">Preview</string>
     <string name="video_external_only_hint">Open this video in its source app or browser.</string>
     <string name="retry_video_action">Retry</string>
     <string name="choose_video_action">Choose video</string>
@@ -566,4 +567,25 @@
     <string name="shorts_error_server">Server error</string>
     <string name="shorts_empty_title">No Shorts yet</string>
     <string name="shorts_empty_subtitle">Publish a Short to showcase vertical visual stories.</string>
+    <string name="platforms_section_title">Pixgram Platforms</string>
+    <string name="pixgram_web_title">Pixgram Web</string>
+    <string name="pixgram_web_sub">Browser portal, desktop viewport &amp; web session pairing</string>
+    <string name="pixgram_ios_title">Pixgram iOS App</string>
+    <string name="pixgram_ios_sub">iPhone &amp; iPad companion sync, handoff &amp; pairing</string>
+    <string name="pixgram_smart_tv_title">Pixgram Smart TV</string>
+    <string name="pixgram_smart_tv_sub">10-foot TV theater mode, D-pad remote &amp; living room pairing</string>
+    <string name="web_desktop_view_label">Desktop</string>
+    <string name="web_mobile_view_label">Mobile Web</string>
+    <string name="web_copy_link_action">Copy Web Link</string>
+    <string name="web_share_link_action">Share</string>
+    <string name="web_link_browser_action">Link Browser</string>
+    <string name="web_generate_code_action">New Code</string>
+    <string name="ios_handoff_sync_title">iOS Continuity &amp; Cloud Sync</string>
+    <string name="ios_handoff_sync_sub">Sync Shorts drafts, Bookmarks, Watch Later &amp; Subscriptions across iPhone and iPad.</string>
+    <string name="ios_link_device_action">Link iOS Device</string>
+    <string name="ios_share_handoff_action">Send Handoff Link</string>
+    <string name="smart_tv_exit_action">Exit TV Mode</string>
+    <string name="smart_tv_pair_action">Pair Smart TV</string>
+    <string name="smart_tv_autoplay_label">TV Autoplay</string>
+    <string name="smart_tv_remote_title">Living Room Remote</string>
 </resources>

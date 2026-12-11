@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -130,6 +131,7 @@ fun HomeFeedScreen(
     mar10Coins: Int = 0,
     onTapMar10Coin: () -> Unit = {},
     onOpenMar10Hub: () -> Unit = {},
+    onOpenSmartTv: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = PixgramTheme.palette
@@ -181,6 +183,19 @@ fun HomeFeedScreen(
             )
 
             Spacer(modifier = Modifier.weight(1f))
+
+            if (onOpenSmartTv != null) {
+                IconButton(
+                    onClick = onOpenSmartTv,
+                    modifier = Modifier.testTag("home_smart_tv_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Tv,
+                        contentDescription = stringResource(R.string.pixgram_smart_tv_title),
+                        tint = palette.ink
+                    )
+                }
+            }
 
             IconButton(
                 onClick = onOpenSearch,
@@ -451,6 +466,7 @@ fun HomeGuestScreen(
     mar10Coins: Int = 0,
     onTapMar10Coin: () -> Unit = {},
     onOpenMar10Hub: () -> Unit = {},
+    onOpenSmartTv: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = PixgramTheme.palette
@@ -480,6 +496,18 @@ fun HomeGuestScreen(
                 color = palette.ink
             )
             Spacer(modifier = Modifier.weight(1f))
+            if (onOpenSmartTv != null) {
+                IconButton(
+                    onClick = onOpenSmartTv,
+                    modifier = Modifier.testTag("guest_home_smart_tv_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Tv,
+                        contentDescription = stringResource(R.string.pixgram_smart_tv_title),
+                        tint = palette.ink
+                    )
+                }
+            }
             IconButton(
                 onClick = onOpenNotifications,
                 modifier = Modifier.testTag("home_notifications_button")

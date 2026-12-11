@@ -41,16 +41,19 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockReset
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.PhoneIphone
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -132,6 +135,12 @@ fun SettingsAndAccountsScreen(
     onOpenAccountRecovery: (() -> Unit)? = null,
     onOpenLoginDevices: (() -> Unit)? = null,
     loginDevicesCount: Int = 1,
+    onOpenPixgramWeb: (() -> Unit)? = null,
+    onOpenPixgramIos: (() -> Unit)? = null,
+    onOpenPixgramSmartTv: (() -> Unit)? = null,
+    linkedWebCount: Int = 0,
+    linkedIosCount: Int = 0,
+    linkedTvCount: Int = 0,
     onCheckAppUpdates: (() -> Unit)? = null,
     availableUpdateVersion: String = AccountPreferencesStore.CURRENT_APP_UPDATE_VERSION,
     onAccountDisabled: ((String) -> Unit)? = null,
@@ -326,6 +335,65 @@ fun SettingsAndAccountsScreen(
                                 testTagName = "settings_login_device_row",
                                 onClick = onOpenLoginDevices
                             )
+                        }
+                    }
+
+                    if (onOpenPixgramWeb != null || onOpenPixgramIos != null || onOpenPixgramSmartTv != null) {
+                        item(key = "pixgram_platforms_label") {
+                            Text(
+                                text = stringResource(R.string.platforms_section_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.mutedInk,
+                                modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp)
+                            )
+                        }
+                        if (onOpenPixgramWeb != null) {
+                            item(key = "pixgram_web_entry") {
+                                SettingsActionRow(
+                                    icon = Icons.Outlined.Language,
+                                    iconTint = palette.actionBlue,
+                                    title = stringResource(R.string.pixgram_web_title),
+                                    subtitle = if (linkedWebCount > 0) {
+                                        "$linkedWebCount browser(s) linked • ${stringResource(R.string.pixgram_web_sub)}"
+                                    } else {
+                                        stringResource(R.string.pixgram_web_sub)
+                                    },
+                                    testTagName = "settings_pixgram_web_row",
+                                    onClick = onOpenPixgramWeb
+                                )
+                            }
+                        }
+                        if (onOpenPixgramIos != null) {
+                            item(key = "pixgram_ios_entry") {
+                                SettingsActionRow(
+                                    icon = Icons.Outlined.PhoneIphone,
+                                    iconTint = palette.ink,
+                                    title = stringResource(R.string.pixgram_ios_title),
+                                    subtitle = if (linkedIosCount > 0) {
+                                        "$linkedIosCount Apple device(s) paired • ${stringResource(R.string.pixgram_ios_sub)}"
+                                    } else {
+                                        stringResource(R.string.pixgram_ios_sub)
+                                    },
+                                    testTagName = "settings_pixgram_ios_row",
+                                    onClick = onOpenPixgramIos
+                                )
+                            }
+                        }
+                        if (onOpenPixgramSmartTv != null) {
+                            item(key = "pixgram_smart_tv_entry") {
+                                SettingsActionRow(
+                                    icon = Icons.Outlined.Tv,
+                                    iconTint = palette.actionBlue,
+                                    title = stringResource(R.string.pixgram_smart_tv_title),
+                                    subtitle = if (linkedTvCount > 0) {
+                                        "$linkedTvCount TV(s) paired • ${stringResource(R.string.pixgram_smart_tv_sub)}"
+                                    } else {
+                                        stringResource(R.string.pixgram_smart_tv_sub)
+                                    },
+                                    testTagName = "settings_pixgram_tv_row",
+                                    onClick = onOpenPixgramSmartTv
+                                )
+                            }
                         }
                     }
 

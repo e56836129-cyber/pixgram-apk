@@ -96,6 +96,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -711,7 +712,7 @@ fun CreateMediaOverlay(
     val storyMusicPlayer = remember { SoundPreviewPlayer() }
     var isPreviewingStoryMusic by remember { mutableStateOf(false) }
     var isPreviewingShortSound by remember { mutableStateOf(false) }
-    var pendingShortRecordingUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingShortRecordingUriString by rememberSaveable { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         onDispose { storyMusicPlayer.stop() }
@@ -730,8 +731,10 @@ fun CreateMediaOverlay(
     val captureShortVideoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CaptureVideo()
     ) { saved ->
-        val recordedUri = pendingShortRecordingUri
-        pendingShortRecordingUri = null
+        val recordedUri = pendingShortRecordingUriString?.let { raw ->
+            runCatching { Uri.parse(raw) }.getOrNull()
+        }
+        pendingShortRecordingUriString = null
         if (saved && recordedUri != null) {
             coroutineScope.launch {
                 isProcessingMedia = true
@@ -2464,13 +2467,13 @@ fun CreateMediaOverlay(
                                     Toast.LENGTH_SHORT
                                 ).show()
                             } else {
-                                pendingShortRecordingUri = recordUri
+                                pendingShortRecordingUriString = recordUri.toString()
                                 val launched = runCatching {
                                     captureShortVideoLauncher.launch(recordUri)
                                     true
                                 }.getOrDefault(false)
                                 if (!launched) {
-                                    pendingShortRecordingUri = null
+                                    pendingShortRecordingUriString = null
                                     Toast.makeText(
                                         context,
                                         context.getString(R.string.short_camera_unavailable),

@@ -94,6 +94,13 @@ import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import com.example.R
 import com.example.data.StarterShowcase
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -108,9 +115,9 @@ import kotlinx.coroutines.withContext
 
 private val base64BitmapCache = LruCache<String, ImageBitmap>(24)
 
-private const val MAX_CACHED_VIDEO_BYTES = 250L * 1024L * 1024L
-private const val MAX_VIDEO_CACHE_TOTAL_BYTES = 1024L * 1024L * 1024L
-private const val MAX_VIDEO_CACHE_FILES = 100
+private const val MAX_CACHED_VIDEO_BYTES = 512L * 1024L * 1024L
+private const val MAX_VIDEO_CACHE_TOTAL_BYTES = 2048L * 1024L * 1024L
+private const val MAX_VIDEO_CACHE_FILES = 300
 private const val VIDEO_RELOCATIONS_PREFS = "pixgram_video_relocations"
 
 enum class VideoSourceKind {
@@ -203,6 +210,16 @@ fun isDirectPlayableVideoUri(uriString: String): Boolean {
         lower.startsWith("android.resource://") ||
         lower.startsWith("https://") ||
         lower.startsWith("http://") ||
+        trimmed.startsWith("/")
+}
+
+fun isDeviceLocalVideoReference(rawUriOrPath: String): Boolean {
+    val trimmed = rawUriOrPath.trim()
+    if (trimmed.isBlank()) return false
+    val lower = trimmed.lowercase(Locale.US)
+    return lower.startsWith("file://") ||
+        lower.startsWith("content://") ||
+        lower.startsWith("android.resource://") ||
         trimmed.startsWith("/")
 }
 
@@ -542,60 +559,101 @@ private fun applyCenterCropTransform(
 internal fun buildCandidateLocalVideoPaths(
     rawUriOrPath: String,
     filesDirPath: String?,
-    cacheDirPath: String?
+    cacheDirPath: String?,
+    extraDirs: List<String> = emptyList()
 ): List<String> {
     val trimmed = rawUriOrPath.trim()
     if (trimmed.isBlank()) return emptyList()
-    val parsedPath = if (trimmed.startsWith("file://", ignoreCase = true)) {
-        val afterScheme = trimmed.substring(7)
-        val rawPath = if (afterScheme.startsWith("localhost/", ignoreCase = true)) {
-            afterScheme.removePrefix("localhost")
-        } else {
-            afterScheme
+    val lower = trimmed.lowercase(Locale.US)
+    if (lower.startsWith("http://") || lower.startsWith("https://")) return emptyList()
+
+    val parsedPath = when {
+        lower.startsWith("file://") -> {
+            val afterScheme = trimmed.substring(7)
+            val rawPath = if (afterScheme.startsWith("localhost/", ignoreCase = true)) {
+                afterScheme.removePrefix("localhost")
+            } else {
+                afterScheme
+            }
+            rawPath.substringBefore('?').substringBefore('#')
         }
-        rawPath.substringBefore('?').substringBefore('#')
-    } else {
-        trimmed
+        lower.startsWith("content://") -> {
+            trimmed.substringBefore('?').substringBefore('#')
+        }
+        else -> trimmed.substringBefore('?').substringBefore('#')
     }
     if (parsedPath.isBlank()) return emptyList()
     val decodedPath = runCatching { Uri.decode(parsedPath) }.getOrNull()
         ?: parsedPath.replace("%20", " ")
-    val fileName = decodedPath.substringAfterLast('/').takeIf { it.isNotBlank() && it != decodedPath }
-        ?: parsedPath.substringAfterLast('/').takeIf { it.isNotBlank() }
+    val fileName = decodedPath.substringAfterLast('/').takeIf {
+        it.isNotBlank() && it != decodedPath && (it.contains('.') || it.startsWith("vid_") || it.startsWith("short_"))
+    } ?: parsedPath.substringAfterLast('/').takeIf {
+        it.isNotBlank() && (it.contains('.') || it.startsWith("vid_") || it.startsWith("short_"))
+    }
 
     val candidates = linkedSetOf<String>()
-    candidates.add(parsedPath)
-    if (decodedPath.isNotBlank()) {
-        candidates.add(decodedPath)
+    if (!lower.startsWith("content://")) {
+        candidates.add(parsedPath)
+        if (decodedPath.isNotBlank()) {
+            candidates.add(decodedPath)
+        }
     }
     if (!fileName.isNullOrBlank()) {
         if (!filesDirPath.isNullOrBlank()) {
             val baseFiles = filesDirPath.trimEnd('/')
             candidates.add("$baseFiles/pixgram_videos/$fileName")
+            candidates.add("$baseFiles/recorded_shorts/$fileName")
+            candidates.add("$baseFiles/offline_media/$fileName")
             candidates.add("$baseFiles/$fileName")
         }
         if (!cacheDirPath.isNullOrBlank()) {
             val baseCache = cacheDirPath.trimEnd('/')
             candidates.add("$baseCache/pixgram_videos/$fileName")
+            candidates.add("$baseCache/recorded_shorts/$fileName")
             candidates.add("$baseCache/$fileName")
+        }
+        for (extraDir in extraDirs) {
+            val cleanExtra = extraDir.trim().trimEnd('/')
+            if (cleanExtra.isNotBlank()) {
+                candidates.add("$cleanExtra/pixgram_videos/$fileName")
+                candidates.add("$cleanExtra/recorded_shorts/$fileName")
+                candidates.add("$cleanExtra/$fileName")
+            }
         }
     }
     return candidates.toList()
 }
 
 private fun resolveCandidateLocalVideoFile(context: Context, rawUriOrPath: String): File? {
+    val extraDirs = listOfNotNull(
+        runCatching { context.getExternalFilesDir(null)?.absolutePath }.getOrNull(),
+        runCatching { context.externalCacheDir?.absolutePath }.getOrNull()
+    )
     val candidates = buildCandidateLocalVideoPaths(
         rawUriOrPath = rawUriOrPath,
         filesDirPath = context.filesDir?.absolutePath,
-        cacheDirPath = context.cacheDir?.absolutePath
+        cacheDirPath = context.cacheDir?.absolutePath,
+        extraDirs = extraDirs
     )
     for (path in candidates) {
         val f = File(path)
         if (f.exists() && f.isFile && f.canRead() && f.length() > 0L) {
+            runCatching { f.setLastModified(System.currentTimeMillis()) }
             return f
         }
     }
     return null
+}
+
+internal fun extractRelocationFilenameKey(rawUriOrPath: String): String? {
+    val trimmed = rawUriOrPath.trim().substringBefore('?').substringBefore('#')
+    if (trimmed.isBlank()) return null
+    val decoded = runCatching { Uri.decode(trimmed) }.getOrNull() ?: trimmed.replace("%20", " ")
+    val leaf = decoded.substringAfterLast('/').trim()
+    if (leaf.isBlank() || leaf == decoded) return null
+    val lower = leaf.lowercase(Locale.US)
+    val videoExts = listOf(".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv")
+    return if (videoExts.any { lower.endsWith(it) }) "name:$lower" else null
 }
 
 private object VideoRelocationStore {
@@ -605,25 +663,62 @@ private object VideoRelocationStore {
     fun getResolvedUri(context: Context, originalUri: String): String? {
         val key = originalUri.trim()
         if (key.isBlank()) return null
-        val saved = prefs(context).getString(key, null)?.trim().orEmpty()
-        if (saved.isBlank()) return null
-        if (saved.startsWith("file://", ignoreCase = true) || saved.startsWith("/")) {
-            val resolvedFile = resolveCandidateLocalVideoFile(context, saved)
-            if (resolvedFile == null) {
-                prefs(context).edit().remove(key).apply()
-                return null
+        val store = prefs(context)
+        val keysToCheck = listOfNotNull(key, extractRelocationFilenameKey(key))
+        for (lookupKey in keysToCheck) {
+            val saved = store.getString(lookupKey, null)?.trim().orEmpty()
+            if (saved.isBlank()) continue
+            if (saved.startsWith("file://", ignoreCase = true) || saved.startsWith("/")) {
+                val resolvedFile = resolveCandidateLocalVideoFile(context, saved)
+                if (resolvedFile != null) {
+                    return Uri.fromFile(resolvedFile).toString()
+                } else {
+                    store.edit().remove(lookupKey).apply()
+                }
+            } else {
+                return saved
             }
-            return Uri.fromFile(resolvedFile).toString()
         }
-        return saved
+        return null
     }
 
     fun saveRelocation(context: Context, originalUri: String, resolvedUri: String) {
         val key = originalUri.trim()
         val value = resolvedUri.trim()
-        if (key.isBlank() || value.isBlank() || key == value) return
-        prefs(context).edit().putString(key, value).apply()
+        if (key.isBlank() || value.isBlank()) return
+        val editor = prefs(context).edit()
+        if (key != value) {
+            editor.putString(key, value)
+        }
+        extractRelocationFilenameKey(key)?.let { fileKey ->
+            editor.putString(fileKey, value)
+        }
+        editor.apply()
     }
+}
+
+private fun isLocalVideoAvailableOnDevice(context: Context, uriString: String): Boolean {
+    val trimmed = uriString.trim()
+    if (trimmed.isBlank()) return false
+    val lower = trimmed.lowercase(Locale.US)
+    if (lower.startsWith("http://") || lower.startsWith("https://")) return true
+    val effective = VideoRelocationStore.getResolvedUri(context, trimmed) ?: trimmed
+    val effLower = effective.lowercase(Locale.US)
+    if (effLower.startsWith("file://") || effective.startsWith("/")) {
+        return resolveCandidateLocalVideoFile(context, effective) != null
+    }
+    if (effLower.startsWith("content://") || effLower.startsWith("android.resource://")) {
+        if (resolveCandidateLocalVideoFile(context, effective) != null) return true
+        val parsed = runCatching { Uri.parse(effective) }.getOrNull() ?: return false
+        val afdOk = runCatching {
+            context.contentResolver.openAssetFileDescriptor(parsed, "r")?.use { true } ?: false
+        }.getOrDefault(false)
+        if (afdOk) return true
+        return runCatching {
+            context.contentResolver.openInputStream(parsed)?.use { true } ?: false
+        }.getOrDefault(false)
+    }
+    return false
 }
 
 private fun trySetLocalFileDataSource(
@@ -668,6 +763,13 @@ private fun configureDataSourceSafely(
             }
         }
         scheme == "content" || scheme == "android.resource" -> {
+            // 0) Direct local file lookup if this is an app FileProvider URI
+            val directLocal = resolveCandidateLocalVideoFile(context, effective)
+            if (directLocal != null && trySetLocalFileDataSource(context, player, directLocal)) {
+                return null
+            }
+            runCatching { player.reset() }
+
             // 1) Android's native ContentResolver MediaPlayer binding (handles cloud picker + MediaDataSource)
             if (runCatching { player.setDataSource(context, parsedUri) }.isSuccess) {
                 return null
@@ -804,11 +906,43 @@ fun PixgramVideoPlayer(
     var isMuted by remember(videoUriString) { mutableStateOf(false) }
     var isBuffering by remember(videoUriString) { mutableStateOf(false) }
     var firstFrameRendered by remember(videoUriString) { mutableStateOf(false) }
+    var isPosterPreviewFallback by remember(videoUriString) { mutableStateOf(false) }
+    var hasAttemptedAutoCache by remember(videoUriString) { mutableStateOf(false) }
     var errorMessage by remember(videoUriString) { mutableStateOf<String?>(null) }
     var playbackFailureKind by remember(videoUriString) { mutableStateOf<VideoPlaybackFailureKind?>(null) }
     var playbackAttempt by remember(videoUriString) { mutableIntStateOf(0) }
 
     val holder = remember(videoUriString) { VideoControllerHolder() }
+
+    LaunchedEffect(effectiveUri, playbackAttempt) {
+        val freshRelink = withContext(Dispatchers.IO) {
+            VideoRelocationStore.getResolvedUri(context, videoUriString)
+        }
+        if (!freshRelink.isNullOrBlank() && freshRelink != relinkedUri) {
+            relinkedUri = freshRelink
+        }
+        val uriToCheck = freshRelink?.takeIf { it.isNotBlank() } ?: effectiveUri
+        val source = classifyVideoSource(uriToCheck, externalFallbackUrl)
+        if (source.kind == VideoSourceKind.DIRECT_STREAM_OR_LOCAL &&
+            !(source.directUri.startsWith("http://", ignoreCase = true) ||
+                source.directUri.startsWith("https://", ignoreCase = true))
+        ) {
+            val existsOnDevice = withContext(Dispatchers.IO) {
+                isLocalVideoAvailableOnDevice(context, source.directUri)
+            }
+            isPosterPreviewFallback = !existsOnDevice
+            if (!existsOnDevice) {
+                errorMessage = null
+                playbackFailureKind = null
+            }
+        } else if (source.kind == VideoSourceKind.UNAVAILABLE && source.externalUrl.isBlank()) {
+            isPosterPreviewFallback = true
+            errorMessage = null
+            playbackFailureKind = null
+        } else {
+            isPosterPreviewFallback = false
+        }
+    }
 
     fun stopPlaybackAndReset() {
         holder.releasePlayerOnly()
@@ -832,9 +966,20 @@ fun PixgramVideoPlayer(
             return
         }
         if (activeSource.kind == VideoSourceKind.UNAVAILABLE) {
-            playbackFailureKind = VideoPlaybackFailureKind.TRY_AGAIN
-            errorMessage = context.getString(R.string.video_unavailable_device)
-            isPlaying = false
+            if (activeSource.externalUrl.isNotBlank()) {
+                if (!safeOpenExternalUrl(context, activeSource.externalUrl)) {
+                    playbackFailureKind = VideoPlaybackFailureKind.TRY_AGAIN
+                    errorMessage = context.getString(R.string.video_external_only_hint)
+                }
+            } else {
+                // Play smoothly as a visual motion preview instead of blocking with a device error
+                holder.releasePlayerOnly()
+                errorMessage = null
+                playbackFailureKind = null
+                isPosterPreviewFallback = true
+                isBuffering = false
+                isPlaying = true
+            }
             return
         }
         val isRemoteStream = activeSource.directUri.startsWith("http://", ignoreCase = true) ||
@@ -844,6 +989,13 @@ fun PixgramVideoPlayer(
             errorMessage = context.getString(R.string.shorts_error_no_internet)
             isPlaying = false
             isBuffering = false
+            return
+        }
+        if (isPosterPreviewFallback && overrideUri.isNullOrBlank()) {
+            errorMessage = null
+            playbackFailureKind = null
+            isBuffering = false
+            isPlaying = true
             return
         }
 
@@ -929,7 +1081,12 @@ fun PixgramVideoPlayer(
                         isBuffering = false
                     }.onFailure {
                         stopPlaybackAndReset()
-                        errorMessage = context.getString(R.string.video_play_error)
+                        if (isRemoteStream) {
+                            errorMessage = context.getString(R.string.video_play_error)
+                        } else {
+                            isPosterPreviewFallback = true
+                            isPlaying = true
+                        }
                     }
                 } else {
                     isBuffering = false
@@ -938,20 +1095,51 @@ fun PixgramVideoPlayer(
             setOnErrorListener { player, what, extra ->
                 if (holder.generation == gen && holder.mediaPlayer === player) {
                     stopPlaybackAndReset()
-                    val kind = classifyVideoPlaybackError(
-                        isOnline = isNetworkAvailable(context),
-                        isRemoteStream = isRemoteStream,
-                        mediaPlayerWhat = what,
-                        mediaPlayerExtra = extra
-                    )
-                    playbackFailureKind = kind
-                    errorMessage = when (kind) {
-                        VideoPlaybackFailureKind.NO_INTERNET ->
-                            context.getString(R.string.shorts_error_no_internet)
-                        VideoPlaybackFailureKind.SERVER_ERROR ->
-                            context.getString(R.string.shorts_error_server)
-                        VideoPlaybackFailureKind.TRY_AGAIN ->
-                            context.getString(R.string.try_again_action)
+                    if (isRemoteStream) {
+                        val kind = classifyVideoPlaybackError(
+                            isOnline = isNetworkAvailable(context),
+                            isRemoteStream = true,
+                            mediaPlayerWhat = what,
+                            mediaPlayerExtra = extra
+                        )
+                        playbackFailureKind = kind
+                        errorMessage = when (kind) {
+                            VideoPlaybackFailureKind.NO_INTERNET ->
+                                context.getString(R.string.shorts_error_no_internet)
+                            VideoPlaybackFailureKind.SERVER_ERROR ->
+                                context.getString(R.string.shorts_error_server)
+                            VideoPlaybackFailureKind.TRY_AGAIN ->
+                                context.getString(R.string.try_again_action)
+                        }
+                    } else if (!hasAttemptedAutoCache &&
+                        activeSource.directUri.startsWith("content://", ignoreCase = true)
+                    ) {
+                        hasAttemptedAutoCache = true
+                        isBuffering = true
+                        coroutineScope.launch {
+                            val cached = withContext(Dispatchers.IO) {
+                                cachePickedVideoLocally(context, Uri.parse(activeSource.directUri))
+                            }
+                            if (cached != null) {
+                                if (videoUriString.isNotBlank()) {
+                                    VideoRelocationStore.saveRelocation(context, videoUriString, cached)
+                                }
+                                relinkedUri = cached
+                                isPosterPreviewFallback = false
+                                startOrResumePlayback(overrideUri = cached)
+                            } else {
+                                isBuffering = false
+                                errorMessage = null
+                                playbackFailureKind = null
+                                isPosterPreviewFallback = true
+                                isPlaying = true
+                            }
+                        }
+                    } else {
+                        errorMessage = null
+                        playbackFailureKind = null
+                        isPosterPreviewFallback = true
+                        isPlaying = true
                     }
                 } else {
                     runCatching { player.release() }
@@ -980,19 +1168,26 @@ fun PixgramVideoPlayer(
 
             if (sourceError != null) {
                 stopPlaybackAndReset()
-                val kind = classifyVideoPlaybackError(
-                    isOnline = isNetworkAvailable(context),
-                    isRemoteStream = isRemoteStream,
-                    rawMessage = sourceError
-                )
-                playbackFailureKind = kind
-                errorMessage = when (kind) {
-                    VideoPlaybackFailureKind.NO_INTERNET ->
-                        context.getString(R.string.shorts_error_no_internet)
-                    VideoPlaybackFailureKind.SERVER_ERROR ->
-                        context.getString(R.string.shorts_error_server)
-                    VideoPlaybackFailureKind.TRY_AGAIN ->
-                        if (isRemoteStream) context.getString(R.string.try_again_action) else sourceError
+                if (isRemoteStream) {
+                    val kind = classifyVideoPlaybackError(
+                        isOnline = isNetworkAvailable(context),
+                        isRemoteStream = true,
+                        rawMessage = sourceError
+                    )
+                    playbackFailureKind = kind
+                    errorMessage = when (kind) {
+                        VideoPlaybackFailureKind.NO_INTERNET ->
+                            context.getString(R.string.shorts_error_no_internet)
+                        VideoPlaybackFailureKind.SERVER_ERROR ->
+                            context.getString(R.string.shorts_error_server)
+                        VideoPlaybackFailureKind.TRY_AGAIN ->
+                            context.getString(R.string.try_again_action)
+                    }
+                } else {
+                    errorMessage = null
+                    playbackFailureKind = null
+                    isPosterPreviewFallback = true
+                    isPlaying = true
                 }
                 return@launch
             }
@@ -1005,19 +1200,26 @@ fun PixgramVideoPlayer(
                 mp.prepareAsync()
             }.onFailure { err ->
                 stopPlaybackAndReset()
-                val kind = classifyVideoPlaybackError(
-                    isOnline = isNetworkAvailable(context),
-                    isRemoteStream = isRemoteStream,
-                    rawMessage = err.message
-                )
-                playbackFailureKind = kind
-                errorMessage = when (kind) {
-                    VideoPlaybackFailureKind.NO_INTERNET ->
-                        context.getString(R.string.shorts_error_no_internet)
-                    VideoPlaybackFailureKind.SERVER_ERROR ->
-                        context.getString(R.string.shorts_error_server)
-                    VideoPlaybackFailureKind.TRY_AGAIN ->
-                        context.getString(R.string.try_again_action)
+                if (isRemoteStream) {
+                    val kind = classifyVideoPlaybackError(
+                        isOnline = isNetworkAvailable(context),
+                        isRemoteStream = true,
+                        rawMessage = err.message
+                    )
+                    playbackFailureKind = kind
+                    errorMessage = when (kind) {
+                        VideoPlaybackFailureKind.NO_INTERNET ->
+                            context.getString(R.string.shorts_error_no_internet)
+                        VideoPlaybackFailureKind.SERVER_ERROR ->
+                            context.getString(R.string.shorts_error_server)
+                        VideoPlaybackFailureKind.TRY_AGAIN ->
+                            context.getString(R.string.try_again_action)
+                    }
+                } else {
+                    errorMessage = null
+                    playbackFailureKind = null
+                    isPosterPreviewFallback = true
+                    isPlaying = true
                 }
             }
         }
@@ -1049,6 +1251,8 @@ fun PixgramVideoPlayer(
                         VideoRelocationStore.saveRelocation(context, videoUriString, cachedUri)
                     }
                     relinkedUri = cachedUri
+                    isPosterPreviewFallback = false
+                    hasAttemptedAutoCache = false
                     errorMessage = null
                     playbackAttempt += 1
                     startOrResumePlayback(overrideUri = cachedUri)
@@ -1065,6 +1269,10 @@ fun PixgramVideoPlayer(
     }
 
     fun togglePlayPause() {
+        if (isPosterPreviewFallback) {
+            isPlaying = !isPlaying
+            return
+        }
         val current = holder.mediaPlayer
         if (isPlaying && current != null) {
             runCatching {
@@ -1118,13 +1326,24 @@ fun PixgramVideoPlayer(
         }
     }
 
+    val previewTransition = rememberInfiniteTransition(label = "posterPreviewMotion")
+    val previewZoomScale by previewTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "posterPreviewZoom"
+    )
+
     Box(
         modifier = modifier
             .background(Color.Black)
             .clickable { togglePlayPause() },
         contentAlignment = Alignment.Center
     ) {
-        if (resolved.kind == VideoSourceKind.DIRECT_STREAM_OR_LOCAL && isActive) {
+        if (resolved.kind == VideoSourceKind.DIRECT_STREAM_OR_LOCAL && isActive && !isPosterPreviewFallback) {
             AndroidView(
                 factory = { ctx ->
                     TextureView(ctx).apply {
@@ -1173,13 +1392,24 @@ fun PixgramVideoPlayer(
             )
         }
 
-        if (!firstFrameRendered || !isPlaying || errorMessage != null) {
+        if (!firstFrameRendered || !isPlaying || isPosterPreviewFallback || errorMessage != null) {
             PixgramMediaImage(
                 imageKey = posterImageKey,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 colorFilter = posterColorFilter,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (isPosterPreviewFallback && isPlaying) {
+                            Modifier.graphicsLayer {
+                                scaleX = previewZoomScale
+                                scaleY = previewZoomScale
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
             )
         }
 
@@ -1194,8 +1424,6 @@ fun PixgramVideoPlayer(
                     ""
                 }
             }
-            val unavailableText = stringResource(R.string.video_unavailable_device)
-            val isLocalUnavailableError = currentError == unavailableText && externalActionUrl.isBlank()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1279,7 +1507,91 @@ fun PixgramVideoPlayer(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.open_external_video_action))
                             }
-                        } else if (isLocalUnavailableError) {
+                        }
+                    }
+                }
+            }
+        } else {
+            if (isPosterPreviewFallback) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.56f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .testTag("video_preview_badge")
+                ) {
+                    Text(
+                        text = stringResource(R.string.video_preview_badge),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            if (isBuffering && isPlaying) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(40.dp)
+                )
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.align(Alignment.Center)
+                ) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.56f),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clickable { togglePlayPause() }
+                            .testTag("video_play_pause_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (isPlaying) {
+                                    stringResource(R.string.cd_pause_video)
+                                } else {
+                                    stringResource(R.string.cd_play_video)
+                                },
+                                tint = Color.White,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
+
+                    if (isPosterPreviewFallback && !isPlaying) {
+                        if (resolved.externalUrl.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (!safeOpenExternalUrl(context, resolved.externalUrl)) {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.no_app_to_open_link),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.Black.copy(alpha = 0.56f),
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("video_open_external_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.open_external_video_action))
+                            }
+                        } else {
                             OutlinedButton(
                                 onClick = {
                                     runCatching {
@@ -1288,7 +1600,10 @@ fun PixgramVideoPlayer(
                                         )
                                     }
                                 },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.Black.copy(alpha = 0.56f),
+                                    contentColor = Color.White
+                                ),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("video_relink_button")
@@ -1296,7 +1611,7 @@ fun PixgramVideoPlayer(
                                 Icon(
                                     imageVector = Icons.Outlined.VideoLibrary,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.choose_video_action))
@@ -1305,39 +1620,8 @@ fun PixgramVideoPlayer(
                     }
                 }
             }
-        } else {
-            if (isBuffering && isPlaying) {
-                CircularProgressIndicator(
-                    color = Color.White,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(40.dp)
-                )
-            } else {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.56f),
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(56.dp)
-                        .clickable { togglePlayPause() }
-                        .testTag("video_play_pause_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) {
-                                stringResource(R.string.cd_pause_video)
-                            } else {
-                                stringResource(R.string.cd_play_video)
-                            },
-                            tint = Color.White,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                }
-            }
 
-            if (isPlaying || firstFrameRendered) {
+            if (!isPosterPreviewFallback && (isPlaying || firstFrameRendered)) {
                 Surface(
                     color = Color.Black.copy(alpha = 0.56f),
                     shape = RoundedCornerShape(50),
@@ -1378,6 +1662,12 @@ fun PixgramVideoPlayer(
 }
 
 private fun openContentInputStream(context: Context, uri: Uri): InputStream? {
+    val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
+    if (scheme == "file" || scheme.isBlank()) {
+        resolveCandidateLocalVideoFile(context, uri.toString())?.let { localFile ->
+            runCatching { FileInputStream(localFile) }.getOrNull()?.let { return it }
+        }
+    }
     runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()?.let { return it }
     runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.createInputStream() }
         .getOrNull()
@@ -1392,7 +1682,12 @@ private fun openContentInputStream(context: Context, uri: Uri): InputStream? {
 private fun cachePickedVideoLocally(context: Context, uri: Uri): String? {
     return runCatching {
         val dir = File(context.filesDir, "pixgram_videos").apply { mkdirs() }
-        pruneVideoCache(dir)
+        val existingFile = resolveCandidateLocalVideoFile(context, uri.toString())
+        if (existingFile != null && existingFile.parentFile?.absolutePath == dir.absolutePath) {
+            val existingUri = Uri.fromFile(existingFile).toString()
+            VideoRelocationStore.saveRelocation(context, uri.toString(), existingUri)
+            return@runCatching existingUri
+        }
         val destFile = File(dir, "vid_${UUID.randomUUID()}.mp4")
         var totalBytes = 0L
         var copiedOk = false
@@ -1421,6 +1716,8 @@ private fun cachePickedVideoLocally(context: Context, uri: Uri): String? {
             }
         }
         if (copiedOk && destFile.exists() && destFile.length() > 0L) {
+            runCatching { destFile.setLastModified(System.currentTimeMillis()) }
+            pruneVideoCache(dir, excludeFile = destFile)
             val cachedUri = Uri.fromFile(destFile).toString()
             VideoRelocationStore.saveRelocation(context, uri.toString(), cachedUri)
             cachedUri
@@ -1430,9 +1727,12 @@ private fun cachePickedVideoLocally(context: Context, uri: Uri): String? {
     }.getOrNull()
 }
 
-private fun pruneVideoCache(dir: File) {
-    val files = dir.listFiles()?.sortedBy { it.lastModified() }?.toMutableList() ?: return
-    var totalBytes = files.sumOf { it.length() }
+private fun pruneVideoCache(dir: File, excludeFile: File? = null) {
+    val files = dir.listFiles()
+        ?.filter { excludeFile == null || it.absolutePath != excludeFile.absolutePath }
+        ?.sortedBy { it.lastModified() }
+        ?.toMutableList() ?: return
+    var totalBytes = files.sumOf { it.length() } + (excludeFile?.length() ?: 0L)
     while (files.isNotEmpty() && (files.size >= MAX_VIDEO_CACHE_FILES || totalBytes >= MAX_VIDEO_CACHE_TOTAL_BYTES)) {
         val oldest = files.removeAt(0)
         totalBytes -= oldest.length()
@@ -1502,7 +1802,7 @@ fun processPickedVisualMedia(
         }
 
         val cachedVideoUri = cachePickedVideoLocally(context, uri)
-        val playableVideoUri = (cachedVideoUri ?: uri.toString()).take(400)
+        val playableVideoUri = (cachedVideoUri ?: uri.toString()).take(1500)
 
         var durationLabel = ""
         val thumbnail = runCatching {
