@@ -1,0 +1,778 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 200)) &&
+             (!('avatarKey' in data) || (data.avatarKey is string && data.avatarKey.size() <= 200000)) &&
+             (!('avatarCaption' in data) || (data.avatarCaption is string && data.avatarCaption.size() <= 200)) &&
+             (!('bannerImageKey' in data) || (data.bannerImageKey is string && data.bannerImageKey.size() <= 200000)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('accountPrivacy' in data) || data.accountPrivacy in ['public', 'private']) &&
+             (!('profileLinks' in data) || (data.profileLinks is list && data.profileLinks.size() <= 31)) &&
+             (!('profileMusicTitle' in data) || (data.profileMusicTitle is string && data.profileMusicTitle.size() <= 120)) &&
+             (!('profileMusicArtist' in data) || (data.profileMusicArtist is string && data.profileMusicArtist.size() <= 80)) &&
+             (!('profileMusicSource' in data) || (data.profileMusicSource is string && data.profileMusicSource in ['original', 'spotify', 'audio', ''])) &&
+             (!('profileMusicExternalUrl' in data) || (data.profileMusicExternalUrl is string && data.profileMusicExternalUrl.size() <= 300)) &&
+             (!('profileMusicPreviewUrl' in data) || (data.profileMusicPreviewUrl is string && data.profileMusicPreviewUrl.size() <= 300)) &&
+             (!('profileMusicArtworkKey' in data) || (data.profileMusicArtworkKey is string && data.profileMusicArtworkKey.size() <= 400)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBookmark(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 40 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.caption is string && data.caption.size() <= 500 &&
+             data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 500000 &&
+             data.mediaType in ['photo', 'video', 'short'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLike(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidRepost(data) {
+      return data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.targetKind in ['photo', 'video', 'post', 'short', 'story'] &&
+             data.repostPostId is string && data.repostPostId.size() >= 1 && data.repostPostId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSubscription(data) {
+      return data.creatorHandle is string && data.creatorHandle.size() >= 1 && data.creatorHandle.size() <= 40 &&
+             data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 60 &&
+             data.avatarKey is string && data.avatarKey.size() <= 200000 &&
+             data.hasUnread is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidEditorialComment(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 40 &&
+             data.text is string && data.text.size() <= 300 &&
+             (!('gifKey' in data) || (data.gifKey is string && data.gifKey.size() <= 500000)) &&
+             (!('gifLabel' in data) || (data.gifLabel is string && data.gifLabel.size() <= 60)) &&
+             (data.text.size() >= 1 || ('gifKey' in data && data.gifKey is string && data.gifKey.size() >= 1)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPost(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 40 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorAvatarKey is string && data.authorAvatarKey.size() <= 200000 &&
+             data.caption is string && data.caption.size() <= 500 &&
+             data.location is string && data.location.size() <= 80 &&
+             data.mediaType in ['photo', 'video', 'short'] &&
+             data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 500000 &&
+             (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 400)) &&
+             (!('externalSource' in data) || (data.externalSource is string && data.externalSource in ['youtube', 'instagram', 'tiktok', 'facebook', 'gallery', ''])) &&
+             (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 400)) &&
+             (!('externalVideoId' in data) || (data.externalVideoId is string && data.externalVideoId.size() <= 64)) &&
+             (!('soundTitle' in data) || (data.soundTitle is string && data.soundTitle.size() <= 120)) &&
+             (!('soundAuthorHandle' in data) || (data.soundAuthorHandle is string && data.soundAuthorHandle.size() <= 80)) &&
+             (!('soundSource' in data) || (data.soundSource is string && data.soundSource in ['original', 'spotify', 'audio', ''])) &&
+             (!('soundExternalUrl' in data) || (data.soundExternalUrl is string && data.soundExternalUrl.size() <= 300)) &&
+             (!('soundPreviewUrl' in data) || (data.soundPreviewUrl is string && data.soundPreviewUrl.size() <= 300)) &&
+             (!('soundArtworkUrl' in data) || (data.soundArtworkUrl is string && data.soundArtworkUrl.size() <= 400)) &&
+             (!('filterPreset' in data) || (data.filterPreset is string && data.filterPreset in ['ORIGINAL', 'WARM_SUNSET', 'NOIR_BW', 'NEON_POP', 'VIVID_FILM', 'COOL_FADE', ''])) &&
+             (!('effectPreset' in data) || (data.effectPreset is string && data.effectPreset in ['NONE', 'VIGNETTE', 'CINEMA_BARS', 'GLOW', 'SLOW_MO', 'FAST_2X', ''])) &&
+             (!('overlayText' in data) || (data.overlayText is string && data.overlayText.size() <= 120)) &&
+             (!('overlayTextStyle' in data) || (data.overlayTextStyle is string && data.overlayTextStyle in ['WHITE_PILL', 'DARK_PILL', 'ACCENT_BANNER', 'CLEAN', ''])) &&
+             (!('overlaySticker' in data) || (data.overlaySticker is string && data.overlaySticker.size() <= 60)) &&
+             (!('remixSourcePostId' in data) || (data.remixSourcePostId is string && data.remixSourcePostId.size() <= 128)) &&
+             (!('remixAuthorHandle' in data) || (data.remixAuthorHandle is string && data.remixAuthorHandle.size() <= 40)) &&
+             data.visibility in ['public', 'private'] &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.commentsCount is int && data.commentsCount >= 0 &&
+             (!('repostsCount' in data) || (data.repostsCount is int && data.repostsCount >= 0)) &&
+             (!('repostOfId' in data) || (data.repostOfId is string && data.repostOfId.size() <= 128)) &&
+             (!('repostOfAuthorHandle' in data) || (data.repostOfAuthorHandle is string && data.repostOfAuthorHandle.size() <= 40)) &&
+             (!('repostOfKind' in data) || (data.repostOfKind is string && data.repostOfKind in ['photo', 'video', 'post', 'short', 'story', ''])) &&
+             (!('mediaCount' in data) || (data.mediaCount is int && data.mediaCount >= 1 && data.mediaCount <= 100)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPostMedia(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex < 100 &&
+             data.mediaKind in ['photo', 'video'] &&
+             data.mediaKey is string && data.mediaKey.size() >= 1 && data.mediaKey.size() <= 500000 &&
+             (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 400)) &&
+             (!('durationLabel' in data) || (data.durationLabel is string && data.durationLabel.size() <= 24)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidComment(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 40 &&
+             data.text is string && data.text.size() <= 300 &&
+             (!('gifKey' in data) || (data.gifKey is string && data.gifKey.size() <= 500000)) &&
+             (!('gifLabel' in data) || (data.gifLabel is string && data.gifLabel.size() <= 60)) &&
+             (data.text.size() >= 1 || ('gifKey' in data && data.gifKey is string && data.gifKey.size() >= 1)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function hasValidStoryStickers(data) {
+      return (!('musicTitle' in data) || (data.musicTitle is string && data.musicTitle.size() <= 120)) &&
+             (!('musicArtist' in data) || (data.musicArtist is string && data.musicArtist.size() <= 80)) &&
+             (!('musicSource' in data) || (data.musicSource is string && data.musicSource in ['original', 'spotify', 'audio', ''])) &&
+             (!('musicExternalUrl' in data) || (data.musicExternalUrl is string && data.musicExternalUrl.size() <= 300)) &&
+             (!('musicPreviewUrl' in data) || (data.musicPreviewUrl is string && data.musicPreviewUrl.size() <= 300)) &&
+             (!('musicArtworkKey' in data) || (data.musicArtworkKey is string && data.musicArtworkKey.size() <= 400)) &&
+             (!('pollQuestion' in data) || (data.pollQuestion is string && data.pollQuestion.size() <= 140)) &&
+             (!('pollOptionA' in data) || (data.pollOptionA is string && data.pollOptionA.size() <= 60)) &&
+             (!('pollOptionB' in data) || (data.pollOptionB is string && data.pollOptionB.size() <= 60)) &&
+             (!('pollVotesA' in data) || (data.pollVotesA is int && data.pollVotesA >= 0)) &&
+             (!('pollVotesB' in data) || (data.pollVotesB is int && data.pollVotesB >= 0)) &&
+             (!('questionPrompt' in data) || (data.questionPrompt is string && data.questionPrompt.size() <= 140)) &&
+             (!('gifStickerKey' in data) || (data.gifStickerKey is string && data.gifStickerKey.size() <= 500000)) &&
+             (!('gifStickerLabel' in data) || (data.gifStickerLabel is string && data.gifStickerLabel.size() <= 60)) &&
+             (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 400 && (data.linkUrl == '' || data.linkUrl.matches('^https://.+')))) &&
+             (!('linkLabel' in data) || (data.linkLabel is string && data.linkLabel.size() <= 60)) &&
+             (!('locationSticker' in data) || (data.locationSticker is string && data.locationSticker.size() <= 80)) &&
+             (!('mentionSticker' in data) || (data.mentionSticker is string && data.mentionSticker.size() <= 40)) &&
+             (!('moodSticker' in data) || (data.moodSticker is string && data.moodSticker.size() <= 40));
+    }
+
+    function isValidStory(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 40 &&
+             data.authorAvatarKey is string && data.authorAvatarKey.size() <= 200000 &&
+             data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 500000 &&
+             (!('mediaKind' in data) || data.mediaKind in ['photo', 'video']) &&
+             (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 400)) &&
+             (!('externalSource' in data) || (data.externalSource is string && data.externalSource in ['youtube', 'instagram', 'tiktok', 'facebook', 'gallery', ''])) &&
+             (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 400)) &&
+             data.caption is string && data.caption.size() <= 160 &&
+             data.visibility in ['public', 'private'] &&
+             hasValidStoryStickers(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidStoryPollVote(data) {
+      return data.storyId is string && data.storyId.size() >= 1 && data.storyId.size() <= 128 &&
+             data.voterId is string && data.voterId.size() >= 1 && data.voterId.size() <= 128 &&
+             data.option in ['A', 'B'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidStoryQuestionAnswer(data) {
+      return data.storyId is string && data.storyId.size() >= 1 && data.storyId.size() <= 128 &&
+             data.storyAuthorId is string && data.storyAuthorId.size() >= 1 && data.storyAuthorId.size() <= 128 &&
+             data.responderId is string && data.responderId.size() >= 1 && data.responderId.size() <= 128 &&
+             data.responderHandle is string && data.responderHandle.size() >= 1 && data.responderHandle.size() <= 40 &&
+             data.answerText is string && data.answerText.size() >= 1 && data.answerText.size() <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidStoryHighlight(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 40 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 50 &&
+             data.coverImageKey is string && data.coverImageKey.size() >= 1 && data.coverImageKey.size() <= 500000 &&
+             data.visibility in ['public', 'private'] &&
+             data.slidesCount is int && data.slidesCount >= 0 && data.slidesCount <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStoryHighlightSlide(data) {
+      return data.highlightId is string && data.highlightId.size() >= 1 && data.highlightId.size() <= 128 &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.visibility in ['public', 'private'] &&
+             data.storySlideId is string && data.storySlideId.size() >= 1 && data.storySlideId.size() <= 128 &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex < 50 &&
+             data.mediaKind in ['photo', 'video'] &&
+             data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 500000 &&
+             (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 400)) &&
+             (!('externalSource' in data) || (data.externalSource is string && data.externalSource in ['youtube', 'instagram', 'tiktok', 'facebook', 'gallery', ''])) &&
+             (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 400)) &&
+             data.caption is string && data.caption.size() <= 160 &&
+             data.timeLabel is string && data.timeLabel.size() <= 40 &&
+             hasValidStoryStickers(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSearchHistoryEntry(data) {
+      return data.queryText is string && data.queryText.size() >= 1 && data.queryText.size() <= 120 &&
+             data.thumbnailKey is string && data.thumbnailKey.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidImportedSound(data) {
+      return data.soundId is string && data.soundId.size() >= 1 && data.soundId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.artistName is string && data.artistName.size() >= 1 && data.artistName.size() <= 80 &&
+             data.source in ['original', 'spotify', 'audio'] &&
+             data.externalUrl is string && data.externalUrl.size() <= 300 &&
+             data.previewUrl is string && data.previewUrl.size() <= 300 &&
+             data.artworkKey is string && data.artworkKey.size() <= 400 &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidImportedVideo(data) {
+      return data.videoId is string && data.videoId.size() >= 1 && data.videoId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 80 &&
+             data.source in ['youtube', 'instagram', 'tiktok', 'facebook', 'device'] &&
+             data.watchUrl is string && data.watchUrl.size() <= 400 &&
+             data.thumbnailUrl is string && data.thumbnailUrl.size() <= 1000 &&
+             data.isShort is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'username', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'bio', 'avatarKey', 'avatarCaption', 'bannerImageKey', 'email', 'accountPrivacy', 'profileLinks', 'profileMusicTitle', 'profileMusicArtist', 'profileMusicSource', 'profileMusicExternalUrl', 'profileMusicPreviewUrl', 'profileMusicArtworkKey', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == userId &&
+                       (!('userId' in existing()) || incoming().userId == existing().userId) &&
+                       (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'username', 'displayName', 'bio', 'avatarKey', 'avatarCaption', 'bannerImageKey', 'email', 'accountPrivacy', 'profileLinks', 'profileMusicTitle', 'profileMusicArtist', 'profileMusicSource', 'profileMusicExternalUrl', 'profileMusicPreviewUrl', 'profileMusicArtworkKey', 'createdAt', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /bookmarks/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         isValidBookmark(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         isValidBookmark(incoming());
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+
+      match /watch_later/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         isValidBookmark(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         isValidBookmark(incoming());
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+
+      match /downloads/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         isValidBookmark(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         isValidBookmark(incoming());
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+
+      match /watch_history/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         isValidBookmark(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorHandle', 'authorName', 'caption', 'imageKey', 'mediaType', 'createdAt']) &&
+                         isValidBookmark(incoming());
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+
+      match /search_history/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll(['queryText', 'thumbnailKey', 'createdAt']) &&
+                         incoming().keys().hasOnly(['queryText', 'thumbnailKey', 'createdAt']) &&
+                         isValidSearchHistoryEntry(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll(['queryText', 'thumbnailKey', 'createdAt']) &&
+                         incoming().keys().hasOnly(['queryText', 'thumbnailKey', 'createdAt']) &&
+                         isValidSearchHistoryEntry(incoming());
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      match /likes/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'createdAt']) &&
+                         isValidLike(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'createdAt']) &&
+                         isValidLike(incoming());
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+
+      match /reposts/{targetId} {
+        allow get: if isOwner(userId) && isValidId(targetId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(targetId) &&
+                         incoming().targetId == targetId &&
+                         incoming().keys().hasAll(['targetId', 'targetKind', 'repostPostId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['targetId', 'targetKind', 'repostPostId', 'createdAt']) &&
+                         isValidRepost(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(targetId) &&
+                         incoming().targetId == targetId &&
+                         incoming().keys().hasAll(['targetId', 'targetKind', 'repostPostId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['targetId', 'targetKind', 'repostPostId', 'createdAt']) &&
+                         isValidRepost(incoming());
+        allow delete: if isOwner(userId) && isValidId(targetId);
+      }
+
+      match /subscriptions/{creatorHandle} {
+        allow get: if isOwner(userId) && isValidId(creatorHandle);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(creatorHandle) &&
+                         incoming().creatorHandle == creatorHandle &&
+                         incoming().keys().hasAll(['creatorHandle', 'creatorName', 'avatarKey', 'hasUnread', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['creatorHandle', 'creatorName', 'avatarKey', 'hasUnread', 'createdAt', 'updatedAt']) &&
+                         isValidSubscription(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(creatorHandle) &&
+                         isValidSubscription(incoming()) &&
+                         incoming().creatorHandle == existing().creatorHandle &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['creatorName', 'avatarKey', 'hasUnread', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(creatorHandle);
+      }
+
+      match /editorial_comments/{commentId} {
+        allow get: if isOwner(userId) && isValidId(commentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(commentId) &&
+                         incoming().authorId == userId &&
+                         incoming().keys().hasAll(['postId', 'authorId', 'authorHandle', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorId', 'authorHandle', 'text', 'gifKey', 'gifLabel', 'createdAt']) &&
+                         isValidEditorialComment(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(commentId);
+      }
+
+      match /imported_sounds/{soundId} {
+        allow get: if isOwner(userId) && isValidId(soundId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(soundId) &&
+                         incoming().soundId == soundId &&
+                         incoming().keys().hasAll(['soundId', 'title', 'artistName', 'source', 'externalUrl', 'previewUrl', 'artworkKey', 'durationMs', 'createdAt']) &&
+                         incoming().keys().hasOnly(['soundId', 'title', 'artistName', 'source', 'externalUrl', 'previewUrl', 'artworkKey', 'durationMs', 'createdAt']) &&
+                         isValidImportedSound(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(soundId) &&
+                         incoming().soundId == soundId &&
+                         incoming().keys().hasAll(['soundId', 'title', 'artistName', 'source', 'externalUrl', 'previewUrl', 'artworkKey', 'durationMs', 'createdAt']) &&
+                         incoming().keys().hasOnly(['soundId', 'title', 'artistName', 'source', 'externalUrl', 'previewUrl', 'artworkKey', 'durationMs', 'createdAt']) &&
+                         isValidImportedSound(incoming());
+        allow delete: if isOwner(userId) && isValidId(soundId);
+      }
+
+      match /imported_videos/{videoId} {
+        allow get: if isOwner(userId) && isValidId(videoId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(videoId) &&
+                         incoming().videoId == videoId &&
+                         incoming().keys().hasAll(['videoId', 'title', 'channelName', 'source', 'watchUrl', 'thumbnailUrl', 'isShort', 'createdAt']) &&
+                         incoming().keys().hasOnly(['videoId', 'title', 'channelName', 'source', 'watchUrl', 'thumbnailUrl', 'isShort', 'createdAt']) &&
+                         isValidImportedVideo(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(videoId) &&
+                         incoming().videoId == videoId &&
+                         incoming().keys().hasAll(['videoId', 'title', 'channelName', 'source', 'watchUrl', 'thumbnailUrl', 'isShort', 'createdAt']) &&
+                         incoming().keys().hasOnly(['videoId', 'title', 'channelName', 'source', 'watchUrl', 'thumbnailUrl', 'isShort', 'createdAt']) &&
+                         isValidImportedVideo(incoming());
+        allow delete: if isOwner(userId) && isValidId(videoId);
+      }
+    }
+
+    match /posts/{postId} {
+      allow get: if isSignedIn() &&
+                    isValidId(postId) &&
+                    (resource == null || existing().visibility == 'public' || existing().authorId == request.auth.uid);
+      allow list: if isSignedIn() &&
+                     (existing().visibility == 'public' || existing().authorId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().likesCount == 0 &&
+                       incoming().commentsCount == 0 &&
+                       (!('repostsCount' in incoming()) || incoming().repostsCount == 0) &&
+                       incoming().keys().hasAll(['authorId', 'authorHandle', 'authorName', 'authorAvatarKey', 'caption', 'location', 'mediaType', 'imageKey', 'visibility', 'likesCount', 'commentsCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorHandle', 'authorName', 'authorAvatarKey', 'caption', 'location', 'mediaType', 'imageKey', 'videoUrl', 'externalSource', 'externalUrl', 'externalVideoId', 'soundTitle', 'soundAuthorHandle', 'soundSource', 'soundExternalUrl', 'soundPreviewUrl', 'soundArtworkUrl', 'filterPreset', 'effectPreset', 'overlayText', 'overlayTextStyle', 'overlaySticker', 'remixSourcePostId', 'remixAuthorHandle', 'visibility', 'likesCount', 'commentsCount', 'repostsCount', 'repostOfId', 'repostOfAuthorHandle', 'repostOfKind', 'mediaCount', 'createdAt', 'updatedAt']) &&
+                       isValidPost(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'location', 'visibility', 'likesCount', 'commentsCount', 'repostsCount', 'updatedAt'])) ||
+                         (existing().visibility == 'public' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'repostsCount', 'updatedAt']))
+                       );
+      allow delete: if isSignedIn() &&
+                       isValidId(postId) &&
+                       existing().authorId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() &&
+                      isValidId(postId) &&
+                      isValidId(commentId) &&
+                      exists(/databases/$(database)/documents/posts/$(postId));
+        allow list: if isSignedIn() &&
+                       isValidId(postId) &&
+                       existing().postId == postId;
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'authorId', 'authorHandle', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorId', 'authorHandle', 'text', 'gifKey', 'gifLabel', 'createdAt']) &&
+                         isValidComment(incoming()) &&
+                         exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if false;
+        allow delete: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         existing().authorId == request.auth.uid;
+      }
+
+      match /media/{mediaId} {
+        allow get: if isSignedIn() &&
+                      isValidId(postId) &&
+                      isValidId(mediaId) &&
+                      exists(/databases/$(database)/documents/posts/$(postId)) &&
+                      (get(/databases/$(database)/documents/posts/$(postId)).data.visibility == 'public' ||
+                       get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
+        allow list: if isSignedIn() &&
+                       isValidId(postId) &&
+                       exists(/databases/$(database)/documents/posts/$(postId)) &&
+                       (get(/databases/$(database)/documents/posts/$(postId)).data.visibility == 'public' ||
+                        get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(mediaId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'authorId', 'orderIndex', 'mediaKind', 'mediaKey', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorId', 'orderIndex', 'mediaKind', 'mediaKey', 'videoUrl', 'durationLabel', 'createdAt']) &&
+                         isValidPostMedia(incoming()) &&
+                         exists(/databases/$(database)/documents/posts/$(postId)) &&
+                         get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(mediaId) &&
+                         existing().authorId == request.auth.uid;
+      }
+    }
+
+    match /stories/{storyId} {
+      allow get: if isSignedIn() &&
+                    isValidId(storyId) &&
+                    (resource == null || existing().visibility == 'public' || existing().authorId == request.auth.uid);
+      allow list: if isSignedIn() &&
+                     (existing().visibility == 'public' || existing().authorId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(storyId) &&
+                       incoming().authorId == request.auth.uid &&
+                       (!('pollVotesA' in incoming()) || incoming().pollVotesA == 0) &&
+                       (!('pollVotesB' in incoming()) || incoming().pollVotesB == 0) &&
+                       incoming().keys().hasAll(['authorId', 'authorHandle', 'authorAvatarKey', 'imageKey', 'caption', 'visibility', 'createdAt']) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorHandle', 'authorAvatarKey', 'imageKey', 'mediaKind', 'videoUrl',
+                         'externalSource', 'externalUrl', 'caption', 'visibility', 'createdAt',
+                         'musicTitle', 'musicArtist', 'musicSource', 'musicExternalUrl', 'musicPreviewUrl', 'musicArtworkKey',
+                         'pollQuestion', 'pollOptionA', 'pollOptionB', 'pollVotesA', 'pollVotesB',
+                         'questionPrompt', 'gifStickerKey', 'gifStickerLabel', 'linkUrl', 'linkLabel',
+                         'locationSticker', 'mentionSticker', 'moodSticker'
+                       ]) &&
+                       isValidStory(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(storyId) &&
+                       isValidStory(incoming()) &&
+                       (existing().visibility == 'public' || existing().authorId == request.auth.uid) &&
+                       ('pollQuestion' in existing()) && existing().pollQuestion.size() > 0 &&
+                       !exists(/databases/$(database)/documents/stories/$(storyId)/poll_votes/$(request.auth.uid)) &&
+                       existsAfter(/databases/$(database)/documents/stories/$(storyId)/poll_votes/$(request.auth.uid)) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['pollVotesA', 'pollVotesB']) &&
+                       (
+                         ('pollVotesA' in incoming() &&
+                          incoming().pollVotesA == (('pollVotesA' in existing() ? existing().pollVotesA : 0) + 1) &&
+                          (!('pollVotesB' in incoming()) || incoming().pollVotesB == ('pollVotesB' in existing() ? existing().pollVotesB : 0))) ||
+                         ('pollVotesB' in incoming() &&
+                          incoming().pollVotesB == (('pollVotesB' in existing() ? existing().pollVotesB : 0) + 1) &&
+                          (!('pollVotesA' in incoming()) || incoming().pollVotesA == ('pollVotesA' in existing() ? existing().pollVotesA : 0)))
+                       );
+      allow delete: if isSignedIn() &&
+                       isValidId(storyId) &&
+                       existing().authorId == request.auth.uid;
+
+      match /poll_votes/{voterId} {
+        allow get: if isOwner(voterId) && isValidId(storyId) && isValidId(voterId);
+        allow list: if isSignedIn() &&
+                       isValidId(storyId) &&
+                       existing().storyId == storyId &&
+                       existing().voterId == request.auth.uid;
+        allow create: if isOwner(voterId) &&
+                         isValidId(storyId) &&
+                         isValidId(voterId) &&
+                         incoming().storyId == storyId &&
+                         incoming().voterId == voterId &&
+                         incoming().keys().hasAll(['storyId', 'voterId', 'option', 'createdAt']) &&
+                         incoming().keys().hasOnly(['storyId', 'voterId', 'option', 'createdAt']) &&
+                         isValidStoryPollVote(incoming()) &&
+                         exists(/databases/$(database)/documents/stories/$(storyId)) &&
+                         (get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public' ||
+                          get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid);
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      match /question_answers/{answerId} {
+        allow get: if isSignedIn() &&
+                      isValidId(storyId) &&
+                      isValidId(answerId) &&
+                      (existing().responderId == request.auth.uid || existing().storyAuthorId == request.auth.uid);
+        allow list: if isSignedIn() &&
+                       isValidId(storyId) &&
+                       existing().storyId == storyId &&
+                       (existing().storyAuthorId == request.auth.uid || existing().responderId == request.auth.uid);
+        allow create: if isSignedIn() &&
+                         isValidId(storyId) &&
+                         isValidId(answerId) &&
+                         incoming().responderId == request.auth.uid &&
+                         incoming().storyId == storyId &&
+                         incoming().keys().hasAll(['storyId', 'storyAuthorId', 'responderId', 'responderHandle', 'answerText', 'createdAt']) &&
+                         incoming().keys().hasOnly(['storyId', 'storyAuthorId', 'responderId', 'responderHandle', 'answerText', 'createdAt']) &&
+                         isValidStoryQuestionAnswer(incoming()) &&
+                         exists(/databases/$(database)/documents/stories/$(storyId)) &&
+                         incoming().storyAuthorId == get(/databases/$(database)/documents/stories/$(storyId)).data.authorId &&
+                         (get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public' ||
+                          get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid);
+        allow update: if false;
+        allow delete: if isSignedIn() &&
+                         isValidId(storyId) &&
+                         isValidId(answerId) &&
+                         (existing().responderId == request.auth.uid || existing().storyAuthorId == request.auth.uid);
+      }
+    }
+
+    match /story_highlights/{highlightId} {
+      allow get: if isSignedIn() &&
+                    isValidId(highlightId) &&
+                    (resource == null || existing().visibility == 'public' || existing().authorId == request.auth.uid);
+      allow list: if isSignedIn() &&
+                     (existing().visibility == 'public' || existing().authorId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(highlightId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['authorId', 'authorHandle', 'title', 'coverImageKey', 'visibility', 'slidesCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorHandle', 'title', 'coverImageKey', 'visibility', 'slidesCount', 'createdAt', 'updatedAt']) &&
+                       isValidStoryHighlight(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(highlightId) &&
+                       isValidStoryHighlight(incoming()) &&
+                       existing().authorId == request.auth.uid &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'coverImageKey', 'visibility', 'slidesCount', 'updatedAt']);
+      allow delete: if isSignedIn() &&
+                       isValidId(highlightId) &&
+                       existing().authorId == request.auth.uid;
+
+      match /slides/{slideId} {
+        allow get: if isSignedIn() &&
+                      isValidId(highlightId) &&
+                      isValidId(slideId) &&
+                      exists(/databases/$(database)/documents/story_highlights/$(highlightId)) &&
+                      (get(/databases/$(database)/documents/story_highlights/$(highlightId)).data.visibility == 'public' ||
+                       get(/databases/$(database)/documents/story_highlights/$(highlightId)).data.authorId == request.auth.uid);
+        allow list: if isSignedIn() &&
+                       isValidId(highlightId) &&
+                       existing().highlightId == highlightId &&
+                       (existing().visibility == 'public' || existing().authorId == request.auth.uid);
+        allow create: if isSignedIn() &&
+                         isValidId(highlightId) &&
+                         isValidId(slideId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().highlightId == highlightId &&
+                         incoming().keys().hasAll(['highlightId', 'authorId', 'visibility', 'storySlideId', 'orderIndex', 'mediaKind', 'imageKey', 'caption', 'timeLabel', 'createdAt']) &&
+                         incoming().keys().hasOnly([
+                           'highlightId', 'authorId', 'visibility', 'storySlideId', 'orderIndex',
+                           'mediaKind', 'imageKey', 'videoUrl', 'externalSource', 'externalUrl',
+                           'caption', 'timeLabel', 'createdAt',
+                           'musicTitle', 'musicArtist', 'musicSource', 'musicExternalUrl', 'musicPreviewUrl', 'musicArtworkKey',
+                           'pollQuestion', 'pollOptionA', 'pollOptionB', 'pollVotesA', 'pollVotesB',
+                           'questionPrompt', 'gifStickerKey', 'gifStickerLabel', 'linkUrl', 'linkLabel',
+                           'locationSticker', 'mentionSticker', 'moodSticker'
+                         ]) &&
+                         isValidStoryHighlightSlide(incoming()) &&
+                         exists(/databases/$(database)/documents/story_highlights/$(highlightId)) &&
+                         get(/databases/$(database)/documents/story_highlights/$(highlightId)).data.authorId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isSignedIn() &&
+                         isValidId(highlightId) &&
+                         isValidId(slideId) &&
+                         existing().authorId == request.auth.uid;
+      }
+    }
+
+    function isValidNote(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 40 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorAvatarKey is string && data.authorAvatarKey.size() <= 200000 &&
+             (!('text' in data) || (data.text is string && data.text.size() <= 80)) &&
+             (!('emoji' in data) || (data.emoji is string && data.emoji.size() <= 16)) &&
+             (!('musicTitle' in data) || (data.musicTitle is string && data.musicTitle.size() <= 120)) &&
+             (!('musicArtist' in data) || (data.musicArtist is string && data.musicArtist.size() <= 80)) &&
+             (!('musicSource' in data) || (data.musicSource is string && data.musicSource in ['original', 'spotify', 'audio', ''])) &&
+             (!('musicExternalUrl' in data) || (data.musicExternalUrl is string && data.musicExternalUrl.size() <= 300)) &&
+             (!('musicPreviewUrl' in data) || (data.musicPreviewUrl is string && data.musicPreviewUrl.size() <= 300)) &&
+             (!('musicArtworkKey' in data) || (data.musicArtworkKey is string && data.musicArtworkKey.size() <= 400)) &&
+             (!('gifKey' in data) || (data.gifKey is string && data.gifKey.size() <= 120)) &&
+             (!('gifLabel' in data) || (data.gifLabel is string && data.gifLabel.size() <= 60)) &&
+             (!('mediaKind' in data) || (data.mediaKind is string && data.mediaKind in ['photo', 'video', ''])) &&
+             (!('mediaKey' in data) || (data.mediaKey is string && data.mediaKey.size() <= 500000)) &&
+             (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 400)) &&
+             data.visibility in ['public', 'private'] &&
+             (
+               ('text' in data && data.text is string && data.text.size() >= 1) ||
+               ('emoji' in data && data.emoji is string && data.emoji.size() >= 1) ||
+               ('musicTitle' in data && data.musicTitle is string && data.musicTitle.size() >= 1) ||
+               ('gifKey' in data && data.gifKey is string && data.gifKey.size() >= 1) ||
+               ('mediaKey' in data && data.mediaKey is string && data.mediaKey.size() >= 1) ||
+               ('videoUrl' in data && data.videoUrl is string && data.videoUrl.size() >= 1)
+             ) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /notes/{noteId} {
+      allow get: if isSignedIn() &&
+                    isValidId(noteId) &&
+                    ((resource == null && noteId == ('note_' + request.auth.uid)) ||
+                     (resource != null && (existing().visibility == 'public' || existing().authorId == request.auth.uid)));
+      allow list: if isSignedIn() &&
+                     (existing().visibility == 'public' || existing().authorId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(noteId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['authorId', 'authorHandle', 'authorName', 'authorAvatarKey', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorHandle', 'authorName', 'authorAvatarKey',
+                         'text', 'emoji',
+                         'musicTitle', 'musicArtist', 'musicSource', 'musicExternalUrl', 'musicPreviewUrl', 'musicArtworkKey',
+                         'gifKey', 'gifLabel',
+                         'mediaKind', 'mediaKey', 'videoUrl',
+                         'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidNote(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(noteId) &&
+                       existing().authorId == request.auth.uid &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'authorHandle', 'authorName', 'authorAvatarKey',
+                         'text', 'emoji',
+                         'musicTitle', 'musicArtist', 'musicSource', 'musicExternalUrl', 'musicPreviewUrl', 'musicArtworkKey',
+                         'gifKey', 'gifLabel',
+                         'mediaKind', 'mediaKey', 'videoUrl',
+                         'visibility', 'updatedAt'
+                       ]) &&
+                       isValidNote(incoming());
+      allow delete: if isSignedIn() &&
+                       isValidId(noteId) &&
+                       existing().authorId == request.auth.uid;
+    }
+  }
+}

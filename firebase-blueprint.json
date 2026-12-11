@@ -1,0 +1,420 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and bio details",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "username": { "type": "string", "description": "Handle shown on posts and profile" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "bio": { "type": "string", "description": "Short profile biography" },
+        "avatarKey": { "type": "string", "description": "Avatar URL, asset key, or compact compressed data URI" },
+        "avatarCaption": { "type": "string", "description": "Image caption for the user's profile picture" },
+        "bannerImageKey": { "type": "string", "description": "Profile header banner background key, URL, or compact data URI" },
+        "email": { "type": "string", "description": "Private account email" },
+        "accountPrivacy": { "type": "string", "enum": ["public", "private"], "description": "Account privacy mode (public or private)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "username", "displayName", "createdAt", "updatedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Photo or short-video post shared by an authenticated user",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Creator Firebase Auth UID" },
+        "authorHandle": { "type": "string", "description": "Creator handle" },
+        "authorName": { "type": "string", "description": "Creator display name" },
+        "authorAvatarKey": { "type": "string", "description": "Creator avatar key, URL, or compact data URI" },
+        "caption": { "type": "string", "description": "Post caption text" },
+        "location": { "type": "string", "description": "Optional location label" },
+        "mediaType": { "type": "string", "enum": ["photo", "video", "short"], "description": "Post format" },
+        "imageKey": { "type": "string", "description": "Bundled drawable key, thumbnail URL, or compressed data URI" },
+        "videoUrl": { "type": "string", "description": "Optional playable local content URI or video stream URL" },
+        "externalSource": { "type": "string", "enum": ["youtube", "instagram", "tiktok", "facebook", "gallery", ""], "description": "Origin app/source for imported media" },
+        "externalUrl": { "type": "string", "description": "Canonical external post, Reel, TikTok, or YouTube URL" },
+        "externalVideoId": { "type": "string", "description": "External media or video identifier" },
+        "soundTitle": { "type": "string", "description": "Original sound or attributed sound title for Shorts" },
+        "soundAuthorHandle": { "type": "string", "description": "Original creator handle or artist attribution for the sound" },
+        "soundSource": { "type": "string", "enum": ["original", "spotify", "audio", ""], "description": "Source type of attached audio" },
+        "soundExternalUrl": { "type": "string", "description": "External Spotify track or album URL" },
+        "soundPreviewUrl": { "type": "string", "description": "Optional playable audio preview URL" },
+        "soundArtworkUrl": { "type": "string", "description": "Optional album cover URL or asset key" },
+        "filterPreset": { "type": "string", "enum": ["ORIGINAL", "WARM_SUNSET", "NOIR_BW", "NEON_POP", "VIVID_FILM", "COOL_FADE", ""], "description": "Visual color filter preset applied to a Short" },
+        "effectPreset": { "type": "string", "enum": ["NONE", "VIGNETTE", "CINEMA_BARS", "GLOW", "SLOW_MO", "FAST_2X", ""], "description": "Visual or playback effect preset applied to a Short" },
+        "overlayText": { "type": "string", "description": "On-canvas floating text or caption overlay for a Short" },
+        "overlayTextStyle": { "type": "string", "enum": ["WHITE_PILL", "DARK_PILL", "ACCENT_BANNER", "CLEAN", ""], "description": "Visual badge style for Short overlay text" },
+        "overlaySticker": { "type": "string", "description": "Sticker glyph and label rendered on a Short" },
+        "remixSourcePostId": { "type": "string", "description": "Original post ID when created via Remix Shorts" },
+        "remixAuthorHandle": { "type": "string", "description": "Original creator handle attributed for Remix Shorts" },
+        "visibility": { "type": "string", "enum": ["public", "private"], "description": "Visibility scope" },
+        "likesCount": { "type": "integer", "description": "Aggregate likes count" },
+        "commentsCount": { "type": "integer", "description": "Aggregate comments count" },
+        "mediaCount": { "type": "integer", "description": "Total number of photos/videos attached (1 to 100)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": [
+        "authorId",
+        "authorHandle",
+        "authorName",
+        "authorAvatarKey",
+        "caption",
+        "location",
+        "mediaType",
+        "imageKey",
+        "visibility",
+        "likesCount",
+        "commentsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment on a community post",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "description": "Parent post document ID" },
+        "authorId": { "type": "string", "description": "Author Firebase Auth UID" },
+        "authorHandle": { "type": "string", "description": "Author handle" },
+        "text": { "type": "string", "description": "Comment body (optional when gifKey is set)" },
+        "gifKey": { "type": "string", "description": "Optional GIF preset key, URL, or compact data URI" },
+        "gifLabel": { "type": "string", "description": "Optional GIF label" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["postId", "authorId", "authorHandle", "text", "createdAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved post in a user's personal library",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "description": "Bookmarked post ID" },
+        "authorHandle": { "type": "string", "description": "Creator handle" },
+        "authorName": { "type": "string", "description": "Creator display name" },
+        "caption": { "type": "string", "description": "Post caption preview" },
+        "imageKey": { "type": "string", "description": "Image key or compressed data URI" },
+        "mediaType": { "type": "string", "enum": ["photo", "video", "short"], "description": "Post format" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["postId", "authorHandle", "authorName", "caption", "imageKey", "mediaType", "createdAt"]
+    },
+    "LikeRecord": {
+      "title": "LikeRecord",
+      "description": "Record of a post liked by the authenticated user",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "description": "Liked post ID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["postId", "createdAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Creator subscription/follow entry for the Subscriptions feed",
+      "type": "object",
+      "properties": {
+        "creatorHandle": { "type": "string", "description": "Followed creator handle" },
+        "creatorName": { "type": "string", "description": "Followed creator display name" },
+        "avatarKey": { "type": "string", "description": "Creator avatar key or URL" },
+        "hasUnread": { "type": "boolean", "description": "Unread activity badge indicator" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["creatorHandle", "creatorName", "avatarKey", "hasUnread", "createdAt", "updatedAt"]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "Ephemeral visual story (photo or video) shared by an authenticated user",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Creator Firebase Auth UID" },
+        "authorHandle": { "type": "string", "description": "Creator handle" },
+        "authorAvatarKey": { "type": "string", "description": "Creator avatar key or URL" },
+        "imageKey": { "type": "string", "description": "Story photo or video poster key or compressed data URI" },
+        "mediaKind": { "type": "string", "enum": ["photo", "video"], "description": "Story media format" },
+        "videoUrl": { "type": "string", "description": "Optional playable local or stream video URI" },
+        "externalSource": { "type": "string", "enum": ["youtube", "instagram", "tiktok", "facebook", "gallery", ""], "description": "Optional source app for shared stories" },
+        "externalUrl": { "type": "string", "description": "Optional canonical external URL" },
+        "caption": { "type": "string", "description": "Optional overlay caption" },
+        "visibility": { "type": "string", "enum": ["public", "private"], "description": "Story visibility" },
+        "musicTitle": { "type": "string", "description": "Music sticker track title" },
+        "musicArtist": { "type": "string", "description": "Music sticker artist attribution" },
+        "musicSource": { "type": "string", "enum": ["original", "spotify", "audio", ""], "description": "Music sticker audio source" },
+        "musicExternalUrl": { "type": "string", "description": "Optional external track URL (e.g. Spotify)" },
+        "musicPreviewUrl": { "type": "string", "description": "Optional playable audio preview URL" },
+        "musicArtworkKey": { "type": "string", "description": "Music sticker cover artwork key or URL" },
+        "pollQuestion": { "type": "string", "description": "Poll sticker question" },
+        "pollOptionA": { "type": "string", "description": "Poll option A label" },
+        "pollOptionB": { "type": "string", "description": "Poll option B label" },
+        "pollVotesA": { "type": "integer", "description": "Poll votes count for option A" },
+        "pollVotesB": { "type": "integer", "description": "Poll votes count for option B" },
+        "questionPrompt": { "type": "string", "description": "Questions sticker prompt" },
+        "gifStickerKey": { "type": "string", "description": "GIF sticker preset key, URL, or compact data URI" },
+        "gifStickerLabel": { "type": "string", "description": "GIF sticker label" },
+        "linkUrl": { "type": "string", "description": "HTTPS link sticker destination URL" },
+        "linkLabel": { "type": "string", "description": "Link sticker button label" },
+        "locationSticker": { "type": "string", "description": "Location sticker label" },
+        "mentionSticker": { "type": "string", "description": "Mention @handle sticker" },
+        "moodSticker": { "type": "string", "description": "Mood / vibe sticker label" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["authorId", "authorHandle", "authorAvatarKey", "imageKey", "caption", "visibility", "createdAt"]
+    },
+    "StoryPollVote": {
+      "title": "StoryPollVote",
+      "description": "Single vote cast by an authenticated user on a Story poll sticker",
+      "type": "object",
+      "properties": {
+        "storyId": { "type": "string", "description": "Parent story document ID" },
+        "voterId": { "type": "string", "description": "Voter Firebase Auth UID" },
+        "option": { "type": "string", "enum": ["A", "B"], "description": "Selected poll option" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["storyId", "voterId", "option", "createdAt"]
+    },
+    "StoryQuestionAnswer": {
+      "title": "StoryQuestionAnswer",
+      "description": "Viewer response submitted to a Story Questions sticker",
+      "type": "object",
+      "properties": {
+        "storyId": { "type": "string", "description": "Parent story document ID" },
+        "storyAuthorId": { "type": "string", "description": "Story owner Firebase Auth UID" },
+        "responderId": { "type": "string", "description": "Responder Firebase Auth UID" },
+        "responderHandle": { "type": "string", "description": "Responder handle" },
+        "answerText": { "type": "string", "description": "Response text" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["storyId", "storyAuthorId", "responderId", "responderHandle", "answerText", "createdAt"]
+    },
+    "StoryHighlight": {
+      "title": "StoryHighlight",
+      "description": "Curated Story Highlight collection on a user's channel page with custom cover image",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Creator Firebase Auth UID" },
+        "authorHandle": { "type": "string", "description": "Creator handle" },
+        "title": { "type": "string", "description": "Highlight title" },
+        "coverImageKey": { "type": "string", "description": "Custom cover image key, URL, or compressed data URI" },
+        "visibility": { "type": "string", "enum": ["public", "private"], "description": "Highlight visibility" },
+        "slidesCount": { "type": "integer", "description": "Number of slides in highlight" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["authorId", "authorHandle", "title", "coverImageKey", "visibility", "slidesCount", "createdAt", "updatedAt"]
+    },
+    "StoryHighlightSlide": {
+      "title": "StoryHighlightSlide",
+      "description": "Saved story slide inside a StoryHighlight",
+      "type": "object",
+      "properties": {
+        "highlightId": { "type": "string", "description": "Parent highlight document ID" },
+        "authorId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "visibility": { "type": "string", "enum": ["public", "private"], "description": "Parent highlight visibility" },
+        "storySlideId": { "type": "string", "description": "Source story slide identifier" },
+        "orderIndex": { "type": "integer", "description": "Zero-based slide order" },
+        "mediaKind": { "type": "string", "enum": ["photo", "video"], "description": "Slide media kind" },
+        "imageKey": { "type": "string", "description": "Photo or poster key" },
+        "videoUrl": { "type": "string", "description": "Optional playable video URI" },
+        "externalSource": { "type": "string", "enum": ["youtube", "instagram", "tiktok", "facebook", "gallery", ""], "description": "Optional external source" },
+        "externalUrl": { "type": "string", "description": "Optional external URL" },
+        "caption": { "type": "string", "description": "Story slide caption" },
+        "timeLabel": { "type": "string", "description": "Story slide time label" },
+        "musicTitle": { "type": "string", "description": "Preserved music sticker track title" },
+        "musicArtist": { "type": "string", "description": "Preserved music sticker artist" },
+        "musicSource": { "type": "string", "enum": ["original", "spotify", "audio", ""], "description": "Preserved music source" },
+        "musicExternalUrl": { "type": "string", "description": "Preserved music external URL" },
+        "musicPreviewUrl": { "type": "string", "description": "Preserved music preview URL" },
+        "musicArtworkKey": { "type": "string", "description": "Preserved music artwork key" },
+        "pollQuestion": { "type": "string", "description": "Preserved poll question" },
+        "pollOptionA": { "type": "string", "description": "Preserved poll option A" },
+        "pollOptionB": { "type": "string", "description": "Preserved poll option B" },
+        "pollVotesA": { "type": "integer", "description": "Preserved poll votes A" },
+        "pollVotesB": { "type": "integer", "description": "Preserved poll votes B" },
+        "questionPrompt": { "type": "string", "description": "Preserved question prompt" },
+        "gifStickerKey": { "type": "string", "description": "Preserved GIF sticker key" },
+        "gifStickerLabel": { "type": "string", "description": "Preserved GIF sticker label" },
+        "linkUrl": { "type": "string", "description": "Preserved link sticker URL" },
+        "linkLabel": { "type": "string", "description": "Preserved link sticker label" },
+        "locationSticker": { "type": "string", "description": "Preserved location sticker" },
+        "mentionSticker": { "type": "string", "description": "Preserved mention sticker" },
+        "moodSticker": { "type": "string", "description": "Preserved mood sticker" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["highlightId", "authorId", "visibility", "storySlideId", "orderIndex", "mediaKind", "imageKey", "caption", "timeLabel", "createdAt"]
+    },
+    "SearchHistoryEntry": {
+      "title": "SearchHistoryEntry",
+      "description": "Search query history item saved per user",
+      "type": "object",
+      "properties": {
+        "queryText": { "type": "string", "description": "Searched text" },
+        "thumbnailKey": { "type": "string", "description": "Optional preview image key" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["queryText", "thumbnailKey", "createdAt"]
+    },
+    "ImportedSound": {
+      "title": "ImportedSound",
+      "description": "Spotify track or audio clip saved to user's Audio & Original Sound library",
+      "type": "object",
+      "properties": {
+        "soundId": { "type": "string", "description": "Unique sound document ID" },
+        "title": { "type": "string", "description": "Track or audio title" },
+        "artistName": { "type": "string", "description": "Artist or creator attribution" },
+        "source": { "type": "string", "enum": ["original", "spotify", "audio"], "description": "Audio source platform" },
+        "externalUrl": { "type": "string", "description": "External Spotify track or playlist URL" },
+        "previewUrl": { "type": "string", "description": "Audio preview stream URL or local URI" },
+        "artworkKey": { "type": "string", "description": "Cover artwork URL or starter asset key" },
+        "durationMs": { "type": "integer", "description": "Track duration in milliseconds" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["soundId", "title", "artistName", "source", "externalUrl", "previewUrl", "artworkKey", "durationMs", "createdAt"]
+    },
+    "ImportedVideo": {
+      "title": "ImportedVideo",
+      "description": "YouTube, Instagram, TikTok, or Facebook media imported into the user's Pixgram library",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string", "description": "Platform media or video ID" },
+        "title": { "type": "string", "description": "Post or video title" },
+        "channelName": { "type": "string", "description": "Creator, handle, or channel name" },
+        "source": { "type": "string", "enum": ["youtube", "instagram", "tiktok", "facebook", "device"], "description": "Media source platform" },
+        "watchUrl": { "type": "string", "description": "Canonical watch, Reel, or post URL" },
+        "thumbnailUrl": { "type": "string", "description": "Poster thumbnail URL or starter asset key" },
+        "isShort": { "type": "boolean", "description": "True if short-form vertical media (Reel, TikTok, Short)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["videoId", "title", "channelName", "source", "watchUrl", "thumbnailUrl", "isShort", "createdAt"]
+    },
+    "PostMedia": {
+      "title": "PostMedia",
+      "description": "Ordered slide item (up to 100) belonging to a multi-select Pixgram post",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "description": "Parent post document ID" },
+        "authorId": { "type": "string", "description": "Post owner Firebase Auth UID" },
+        "orderIndex": { "type": "integer", "description": "Zero-based slide index (0 to 99)" },
+        "mediaKind": { "type": "string", "enum": ["photo", "video"], "description": "Slide media kind" },
+        "mediaKey": { "type": "string", "description": "Asset key, URL, or compressed image data URI" },
+        "videoUrl": { "type": "string", "description": "Optional playable local or stream video URI" },
+        "durationLabel": { "type": "string", "description": "Optional video duration badge" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["postId", "authorId", "orderIndex", "mediaKind", "mediaKey", "createdAt"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Short 80-character Pixgram Note supporting Music, GIF, Emoji, Photo, or Video attachments",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Author Firebase Auth UID" },
+        "authorHandle": { "type": "string", "description": "Author handle" },
+        "authorName": { "type": "string", "description": "Author display name" },
+        "authorAvatarKey": { "type": "string", "description": "Author avatar key or compressed data URI" },
+        "text": { "type": "string", "description": "Short note thought text (max 80 chars)" },
+        "emoji": { "type": "string", "description": "Optional status emoji" },
+        "musicTitle": { "type": "string", "description": "Optional attached music track title" },
+        "musicArtist": { "type": "string", "description": "Optional attached music artist" },
+        "musicSource": { "type": "string", "enum": ["original", "spotify", "audio", ""], "description": "Audio source" },
+        "musicExternalUrl": { "type": "string", "description": "Optional external music link" },
+        "musicPreviewUrl": { "type": "string", "description": "Optional playable audio preview URL" },
+        "musicArtworkKey": { "type": "string", "description": "Optional music cover artwork key" },
+        "gifKey": { "type": "string", "description": "Optional GIF sticker preset key" },
+        "gifLabel": { "type": "string", "description": "Optional GIF sticker label" },
+        "mediaKind": { "type": "string", "enum": ["photo", "video", ""], "description": "Attached photo or video format" },
+        "mediaKey": { "type": "string", "description": "Photo data URI, asset key, or video thumbnail" },
+        "videoUrl": { "type": "string", "description": "Playable video URI when mediaKind is video" },
+        "visibility": { "type": "string", "enum": ["public", "private"], "description": "Note visibility" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["authorId", "authorHandle", "authorName", "authorAvatarKey", "visibility", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents owned strictly by userId"
+    },
+    "/users/{userId}/bookmarks/{postId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User's saved Library bookmarks"
+    },
+    "/users/{userId}/watch_later/{postId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User's Watch Later saved posts and reels"
+    },
+    "/users/{userId}/downloads/{postId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User's Offline Downloaded posts and reels"
+    },
+    "/users/{userId}/watch_history/{postId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User's Watch History items"
+    },
+    "/users/{userId}/search_history/{entryId}": {
+      "schema": { "$ref": "#/entities/SearchHistoryEntry" },
+      "description": "User's search history entries"
+    },
+    "/users/{userId}/likes/{postId}": {
+      "schema": { "$ref": "#/entities/LikeRecord" },
+      "description": "User's liked post IDs"
+    },
+    "/users/{userId}/subscriptions/{creatorHandle}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "Creators the user follows or subscribes to"
+    },
+    "/users/{userId}/editorial_comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "User's personal comments on curated starter showcase posts"
+    },
+    "/users/{userId}/imported_sounds/{soundId}": {
+      "schema": { "$ref": "#/entities/ImportedSound" },
+      "description": "User's imported Spotify tracks and saved audio clips"
+    },
+    "/users/{userId}/imported_videos/{videoId}": {
+      "schema": { "$ref": "#/entities/ImportedVideo" },
+      "description": "User's imported YouTube videos and Shorts"
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Public feed posts and Shorts created by users"
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Comments on a community post"
+    },
+    "/posts/{postId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/PostMedia" },
+      "description": "Multi-select photo and video slides (up to 100) for a community post"
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/Story" },
+      "description": "Stories shared by authenticated users"
+    },
+    "/stories/{storyId}/poll_votes/{voterId}": {
+      "schema": { "$ref": "#/entities/StoryPollVote" },
+      "description": "Per-user poll votes on Story poll stickers"
+    },
+    "/stories/{storyId}/question_answers/{answerId}": {
+      "schema": { "$ref": "#/entities/StoryQuestionAnswer" },
+      "description": "Viewer answers submitted to Story Questions stickers"
+    },
+    "/story_highlights/{highlightId}": {
+      "schema": { "$ref": "#/entities/StoryHighlight" },
+      "description": "Curated story highlights displayed on channel pages"
+    },
+    "/story_highlights/{highlightId}/slides/{slideId}": {
+      "schema": { "$ref": "#/entities/StoryHighlightSlide" },
+      "description": "Individual story slides inside a channel story highlight"
+    },
+    "/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/Note" },
+      "description": "Short Pixgram Notes with Music, GIF, Emoji, Photo, or Video"
+    }
+  }
+}

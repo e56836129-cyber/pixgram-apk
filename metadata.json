@@ -1,0 +1,6 @@
+{
+  "name": "Pixgram",
+  "description": "A visual social photo, stories, and short-video sharing app with a crisp minimalist feed, reels, following activity, and personal library.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

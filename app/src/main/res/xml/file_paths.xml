@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path
+        name="recorded_shorts_cache"
+        path="recorded_shorts/" />
+    <files-path
+        name="pixgram_videos_files"
+        path="pixgram_videos/" />
+</paths>
